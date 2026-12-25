@@ -418,13 +418,16 @@
         copyWechatFailed: 'Copy failed',
         promoTitle: 'We also make an extremely useful browser plugin for translation, replies, and language learning.',
         promoBody: 'Open Linguabridge',
+        coursesTitle: 'All 27 test center courses',
+        coursesBody: 'See maps and practice tips for each course',
         labTitle: 'More small projects from LazyDogLab',
         labBody: 'Visit lazydoglab.com',
         bullets: [
           'Practice driving test center and license course style maps directly in the browser without installing an app.',
           'Switch between sedan and motorcycle modes for different training styles and steering behavior.',
           'Upload your own top-down map image and build a custom practice course for simulator play.',
-          'Use fullscreen mobile controls or desktop keyboard controls, then open Japanese, English, or Chinese landing pages.'
+          'Use fullscreen mobile controls or desktop keyboard controls, then open Japanese, English, or Chinese landing pages.',
+          'Design your own course with routes, signs, signals and barriers, then publish it for others to drive and like.'
         ]
       },
       ja: {
@@ -444,13 +447,16 @@
         copyWechatFailed: 'コピーに失敗しました',
         promoTitle: '超超超超超スーパー使いやすい、翻訳・返信・語学学習用ブラウザ拡張も作っています。',
         promoBody: 'Linguabridge を見る',
+        coursesTitle: '全国27か所のコース一覧',
+        coursesBody: '試験場ごとのコース図と練習方法を見る',
         labTitle: 'LazyDogLab のほかのプロジェクトもどうぞ',
         labBody: 'lazydoglab.com を見る',
         bullets: [
           '試験場・免許センターのコース練習を、インストール不要でブラウザからすぐ始められます。',
           '四輪・バイクを切り替えて、それぞれの練習スタイルや操舵感覚に対応できます。',
           '上から見たマップ画像をアップロードして、自分だけの練習コースやゲーム感覚の走行コースも作れます。',
-          'スマホ横画面と PC 操作の両方に対応し、日本語・英語・中国語ページもそのまま共有できます。'
+          'スマホ横画面と PC 操作の両方に対応し、日本語・英語・中国語ページもそのまま共有できます。',
+          'ルート・標識・信号機・バリケードを配置して自分のコースを作り、公開して「いいね」をもらえます。'
         ]
       },
       zh: {
@@ -470,13 +476,16 @@
         copyWechatFailed: '复制失败',
         promoTitle: '我们还做了超超超超超超级好用的浏览器外语翻译 / 回复 / 学习插件！',
         promoBody: '打开 Linguabridge',
+        coursesTitle: '全部 27 个考场路线',
+        coursesBody: '查看各考场的俯视图和练习方法',
         labTitle: '看看 LazyDogLab 的更多小项目',
         labBody: '访问 lazydoglab.com',
         bullets: [
           '不用安装 App，就能直接练习试验场、免许中心风格或自定义路线。',
           '支持四轮和摩托切换，适合不同练习场景和转向手感。',
           '支持上传俯视地图图片，自定义自己的练习路线或游戏地图。',
-          '支持手机横屏全屏操作和桌面键盘操作，日语、英语、中文页面也能直接分享。'
+          '支持手机横屏全屏操作和桌面键盘操作，日语、英语、中文页面也能直接分享。',
+          '自己画路线、摆放路标、信号灯和围挡，发布后其他人可以直接驾驶并点赞。'
         ]
       }
     };
@@ -562,6 +571,9 @@
       document.getElementById('rootWechatCopyHint').textContent = copy.copyWechatHint;
       document.getElementById('rootPromoTitle').textContent = copy.promoTitle;
       document.getElementById('rootPromoBody').textContent = copy.promoBody;
+      document.getElementById('rootCoursesTitle').textContent = copy.coursesTitle;
+      document.getElementById('rootCoursesBody').textContent = copy.coursesBody;
+      document.getElementById('rootCoursesLink').href = `./${locale}/courses/`;
       document.getElementById('rootLabTitle').textContent = copy.labTitle;
       document.getElementById('rootLabBody').textContent = copy.labBody;
 
@@ -575,7 +587,7 @@
         bullet.textContent = copy.bullets[index];
       });
 
-      const promoLink = document.querySelector('.promoLink');
+      const promoLink = document.querySelector('.promoLink[href*="linguabridge"]');
       promoLink?.addEventListener('click', () => {
         trackRootAnalyticsEvent('linguabridge_click', {
           link_url: promoLink.href,
@@ -640,7 +652,14 @@
         <li data-root-bullet>四輪・バイクを切り替えて、それぞれの練習スタイルや操舵感覚に対応できます。</li>
         <li data-root-bullet>上から見たマップ画像をアップロードして、自分だけの練習コースやゲーム感覚の走行コースも作れます。</li>
         <li data-root-bullet>スマホ横画面と PC 操作の両方に対応し、日本語・英語・中国語ページもそのまま共有できます。</li>
+        <li data-root-bullet>ルート・標識・信号機・バリケードを配置して自分のコースを作り、公開して「いいね」をもらえます。</li>
       </ul>
+      <a class="promoLink" id="rootCoursesLink" href="./ja/courses/">
+        <div>
+          <strong id="rootCoursesTitle">全国27か所のコース一覧</strong>
+          <span id="rootCoursesBody">試験場ごとのコース図と練習方法を見る</span>
+        </div>
+      </a>
       <a class="promoLink" href="https://linguabridge.lazydoglab.com/" target="_blank" rel="noopener noreferrer">
         <div>
           <strong id="rootPromoTitle">We also make an extremely useful browser plugin for translation, replies, and language learning.</strong>
