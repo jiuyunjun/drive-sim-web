@@ -1,11 +1,12 @@
 // Generates the indexable course pages and the sitemap:
 //   public/{ja,en,zh}/courses/index.html, public/{ja,en,zh}/courses/<slug>/index.html, public/sitemap.xml
 // Course names come from the course lists in public/{lang}/index.html, sizes from the map JSON.
-// Run `node scripts/build-course-pages.mjs` after adding a map (add its slug below first).
+// Run `node scripts/build-course-pages.mjs` after adding a map (add it to public/assets/map-regions.js first).
 //
 // With --community it also writes in what visitors have shared, so search engines can read
 // it. The deploy workflow does that daily; those pages are not meant to be committed.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { MAP_PLACES, PREFECTURES, REGIONS } from '../public/assets/map-regions.js';
 
 const SITE = 'https://drive.lazydoglab.com';
 const PUBLIC = new URL('../public/', import.meta.url);
@@ -13,43 +14,10 @@ const LANGS = ['ja', 'en', 'zh'];
 const HTML_LANG = { ja: 'ja', en: 'en', zh: 'zh-CN' };
 const LANG_NAMES = { ja: '日本語', en: 'English', zh: '中文' };
 
-// map id: [slug, region]. Slugs are public URLs: do not change them once deployed.
-const COURSES = {
-  神奈川県免許センター四輪: ['kanagawa-car', 'kanto'],
-  神奈川県免許センターバイク: ['kanagawa-motorcycle', 'kanto'],
-  三重県運転免許センター: ['mie', 'chubu'],
-  京都ニュードライバー: ['kyoto-new-driver', 'kansai'],
-  東京府中運転免許試験場: ['fuchu', 'kanto'],
-  東京都鮫洲運転免許試験場: ['samezu', 'kanto'],
-  大阪門真運転免許試験場: ['kadoma', 'kansai'],
-  沖縄運転免許試験場: ['okinawa', 'kyushu'],
-  札幌運転免許センター: ['sapporo', 'north'],
-  岐阜市三田洞: ['gifu-mitahora', 'chubu'],
-  埼玉県警察運転免許センター: ['saitama', 'kanto'],
-  千葉幕張免許センター四輪: ['makuhari-car', 'kanto'],
-  千葉幕張免許センター二輪: ['makuhari-motorcycle', 'kanto'],
-  広島県免許センター: ['hiroshima', 'west'],
-  香川県高松市免許センター: ['takamatsu', 'west'],
-  徳島県免許センター: ['tokushima', 'west'],
-  大阪光明池運転免許試験場: ['komyoike', 'kansai'],
-  福岡県自動車運転免許試験場: ['fukuoka', 'kyushu'],
-  岐阜県長良川自動車運転免許試験場: ['gifu-nagaragawa', 'chubu'],
-  京都府自動車運転免許試験場: ['kyoto', 'kansai'],
-  宮城県警察運転免許センター: ['miyagi', 'north'],
-  愛知県名古屋市平針運転免許試験場: ['hirabari', 'chubu'],
-  長崎県大村市運転免許試験場: ['nagasaki-omura', 'kyushu'],
-  鹿児島県運転免許試験場: ['kagoshima', 'kyushu'],
-  福岡県筑豊自動車運転免許試験場: ['chikuho', 'kyushu'],
-  静岡県はいなん自動車学校: ['shizuoka-hainan', 'chubu'],
-  新潟県運転免許センター長岡支所: ['nagaoka', 'chubu'],
-};
-const REGIONS = ['north', 'kanto', 'chubu', 'kansai', 'west', 'kyushu'];
-
 const COPY = {
   ja: {
     brand: '免許コース練習 3Dシミュレーター',
     home: 'シミュレーター', courses: 'コース一覧',
-    regions: { north: '北海道・東北', kanto: '関東', chubu: '中部', kansai: '近畿', west: '中国・四国', kyushu: '九州・沖縄' },
     title: (c) => `${c.name}のコースを3Dで練習｜外免切替・技能試験対策（無料）`,
     description: (c) => `${c.name}のコースをブラウザで走れる無料の3D運転シミュレーター。外免切替の技能確認や一発試験の前に、曲がる位置と進路変更を覚えられます。${c.isBike ? 'バイク' : '四輪・バイク'}対応、時間制限・インストールなし。`,
     heading: (c) => `${c.name}のコースを3Dで練習`,
@@ -79,7 +47,6 @@ const COPY = {
   en: {
     brand: 'Japan Driving Test Course Simulator',
     home: 'Simulator', courses: 'All courses',
-    regions: { north: 'Hokkaido & Tohoku', kanto: 'Kanto', chubu: 'Chubu', kansai: 'Kansai', west: 'Chugoku & Shikoku', kyushu: 'Kyushu & Okinawa' },
     title: (c) => `${c.name} Course: Free 3D Gaimen Kirikae Practice`,
     description: (c) => `Drive the ${c.name} (${c.ja}) course in a free 3D browser simulator. Learn the turns before your gaimen kirikae (license conversion) or practical test. ${c.isBike ? 'Motorcycle' : 'Car and motorcycle'}, no time limit, no install.`,
     heading: (c) => `Practise the ${c.name} course in 3D`,
@@ -109,7 +76,6 @@ const COPY = {
   zh: {
     brand: '日本驾照考场 3D 模拟练习',
     home: '模拟器', courses: '全部考场路线',
-    regions: { north: '北海道・东北', kanto: '关东', chubu: '中部', kansai: '近畿', west: '中国・四国地区', kyushu: '九州・冲绳' },
     title: (c) => `${c.name}路线 3D 练习｜外免切替路考（免费不限时）`,
     description: (c) => `在浏览器里免费驾驶${c.name}（${c.ja}）的考试路线。外免切替（外国驾照换日本驾照）路考或技能考试之前，先记住转弯和变道位置。支持${c.isBike ? '摩托车' : '轿车和摩托车'}，不限时，无需安装。`,
     heading: (c) => `用 3D 练习${c.name}路线`,
@@ -162,9 +128,10 @@ function readNames(lang) {
 const mapIds = JSON.parse(read('assets/maps/index.json')).maps;
 const names = Object.fromEntries(LANGS.map((lang) => [lang, readNames(lang)]));
 const courses = mapIds.map((id) => {
-  if (!COURSES[id]) throw new Error(`Add a slug for "${id}" to scripts/build-course-pages.mjs`);
+  if (!MAP_PLACES[id]) throw new Error(`Add "${id}" to public/assets/map-regions.js`);
   const config = JSON.parse(read(`assets/maps/${encodeURIComponent(id)}.json`));
-  const [slug, region] = COURSES[id];
+  const { slug, prefecture } = MAP_PLACES[id];
+  const { region } = PREFECTURES[prefecture];
   for (const lang of LANGS) if (!names[lang].has(id)) throw new Error(`"${id}" is missing from the course list in public/${lang}/index.html`);
   return {
     id, slug, region,
@@ -300,8 +267,8 @@ for (const lang of LANGS) {
     structured: [{ '@type': 'ItemList', itemListElement: courses.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: names[lang].get(c.id), url: SITE + pageUrl(lang, c.slug) })) }],
     body: `    <h1>${escape(copy.indexHeading)}</h1>
     <p class="lead">${escape(copy.indexLead(count))}</p>
-${REGIONS.map((region) => `    <section>
-      <h2>${escape(copy.regions[region])}</h2>
+${Object.keys(REGIONS).map((region) => `    <section>
+      <h2>${escape(REGIONS[region][lang])}</h2>
       <ul class="cards">
 ${courses.filter((c) => c.region === region).map((c) => card(lang, c)).join('\n')}
       </ul>
@@ -354,7 +321,7 @@ ${shared.shared.length ? `      <ul class="shared">
 ${shared.shared.map((entry) => `        <li><a href="/${lang}/index.html?course=${encodeURIComponent(entry.id)}">${escape(entry.name)}</a> <small>${escape(entry.author || copy.anonymous)} · ♥ ${entry.likes}</small>${entry.message ? `<br />${escape(entry.message)}` : ''}</li>`).join('\n')}
       </ul>\n` : ''}    </section>
     <section>
-      <h2>${escape(copy.relatedTitle(copy.regions[c.region]))}</h2>
+      <h2>${escape(copy.relatedTitle(REGIONS[c.region][lang]))}</h2>
       <ul class="cards">
 ${related.map((other) => card(lang, other)).join('\n')}
       </ul>

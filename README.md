@@ -98,7 +98,7 @@ scripts/
 }
 ```
 
-Then run `python scripts/generate-map-tiles.py` (needs Pillow) to cut it into tiles; a map without tiles still works but loads whole. Finally, add the course name to the lists in the three `index.html` files, register its slug in `scripts/build-course-pages.mjs`, and run `node scripts/build-course-pages.mjs`.
+Then run `python scripts/generate-map-tiles.py` (needs Pillow) to cut it into tiles; a map without tiles still works but loads whole. Finally, add the course name to the lists in the three `index.html` files, register its slug and prefecture in `public/assets/map-regions.js`, and run `node scripts/build-course-pages.mjs`.
 
 ### Course sharing
 
@@ -211,7 +211,7 @@ firestore.rules            路线分享的安全规则
 JSON 格式见上方英文部分示例。
 
 4. 运行 `python scripts/generate-map-tiles.py`（需要 Pillow）生成切块；没有切块的地图会整张加载。
-5. 把考场名称加进三个 `index.html` 的路线列表，在 `scripts/build-course-pages.mjs` 里登记 slug，然后运行 `node scripts/build-course-pages.mjs`。
+5. 把考场名称加进三个 `index.html` 的路线列表，在 `public/assets/map-regions.js` 里登记 slug 和都道府县，然后运行 `node scripts/build-course-pages.mjs`。
 
 ### 路线分享
 

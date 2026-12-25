@@ -3,6 +3,8 @@ import {
   COURSE_LIMITS, advanceRoute, boxesOverlap, circleHitsBox, diffCourses, emptyCourse, groundHeight, nearestSample, rampProfile, getRouteStartPose, isCourseEmpty,
   parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, wallBox,
 } from '../public/assets/course-data.js';
+import { readFileSync } from 'node:fs';
+import { MAP_PLACES, PREFECTURES, REGIONS, filterMaps } from '../public/assets/map-regions.js';
 import { selectTiles, tileRect } from '../public/assets/ground-tiles.js';
 
 const near = (a, b, tolerance = 0.05) => assert.ok(Math.abs(a - b) <= tolerance, `${a} is not within ${tolerance} of ${b}`);
@@ -109,6 +111,15 @@ const edited = { ...base, route: [[0, 0], [10, 5]], objects: [base.objects[1], {
 assert.deepEqual(diffCourses(base, edited), { added: { fence: 2 }, removed: { cone: 1 }, moved: 1, routeChanged: true });
 assert.deepEqual(sanitizeCourse({ ...base, base: { id: 'abc', name: 'x'.repeat(99), html: 1 } }).base, { id: 'abc', name: 'x'.repeat(COURSE_LIMITS.name) });
 assert.equal(sanitizeCourse({ ...base, base: { id: '../x' } }).base, undefined);
+
+// Map picker: every built-in map has a place, and can be found in any language.
+const maps = JSON.parse(readFileSync(new URL('../public/assets/maps/index.json', import.meta.url), 'utf8')).maps;
+assert.deepEqual(Object.keys(MAP_PLACES).sort(), [...maps].sort());
+assert.ok(Object.values(MAP_PLACES).every(({ prefecture }) => REGIONS[PREFECTURES[prefecture].region]));
+assert.equal(filterMaps(maps, { prefecture: 'tokyo' }).length, 2);
+for (const query of ['samezu', '鮫洲', 'tokyo samezu']) assert.deepEqual(filterMaps(maps, { query }), ['東京都鮫洲運転免許試験場'], query);
+assert.equal(filterMaps(maps, { query: '关东' }).length, 7);
+assert.equal(filterMaps(maps, { query: 'xyz' }).length, 0);
 
 // Map tiles
 const meta = { width: 8192, height: 4665, size: 1024, gutter: 8 };

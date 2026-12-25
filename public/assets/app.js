@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createMapPicker, createSegments } from './map-picker.js';
 import { applyPageTranslations, t } from './i18n.js';
 import { buildCar } from './car-model.js';
 import { collectBoundaries, mergeStaticMeshes } from './mesh-merge.js';
@@ -410,10 +411,12 @@ function syncMapControls(widthMeters) {
   mapScaleValueEl.textContent = `${roundedWidth} m`;
 }
 
+const formatSpeed = (metresPerSecond) => `${Math.round(metresPerSecond * 3.6)} km/h`;
+
 function syncMaxSpeedControl(speed) {
   const clampedSpeed = THREE.MathUtils.clamp(speed, Number(maxSpeedEl.min) || MIN_DRIVE_SPEED, Number(maxSpeedEl.max) || 40);
   maxSpeedEl.value = String(clampedSpeed);
-  maxSpeedValueEl.textContent = `${clampedSpeed} m/s`;
+  maxSpeedValueEl.textContent = formatSpeed(clampedSpeed);
 }
 
 function syncVolumeControl(volume) {
@@ -1553,6 +1556,8 @@ function getCockpitFov() {
 }
 
 function setCockpitBodyVisibility(isVisible) {
+  // The whole car, including the hidden hull that casts its shadow.
+  sedanRoot.visible = state.vehicleType !== 'motorcycle';
   if (state.vehicleType === 'motorcycle') {
     body.visible = false;
     shoulderShell.visible = false;
@@ -2099,7 +2104,7 @@ function updateCar(dt) {
   const isRollingBack = Math.abs(state.ground.pitch) > 0.02 && state.reverseInput < 0.05;
   updateReverseLights(state.reverseInput > 0.05 || (state.speed < -0.2 && !isRollingBack));
 
-  setText(maxSpeedValueEl, `${state.maxSpeed} m/s`);
+  setText(maxSpeedValueEl, formatSpeed(state.maxSpeed));
   state.speed = THREE.MathUtils.clamp(state.speed, -Math.max(MIN_DRIVE_SPEED * reverseFactor, state.maxSpeed * 0.45), state.maxSpeed);
 
   // 速度敏感转向：高速时同时限制打方向速度和最大前轮角，低速保留揉库/掉头能力。
@@ -2952,6 +2957,10 @@ function applyQualitySettings() {
 
 const renderQualityEl = document.getElementById('renderQuality');
 renderQualityEl.value = state.renderQuality;
+createSegments(renderQualityEl);
+createSegments(vehicleTypeEl);
+createMapPicker(mapPresetEl, { label: getMapLabel, large: true });
+mapPresetEl.addEventListener('repick', () => document.getElementById('mapInput').click());
 applyQualitySettings();
 renderQualityEl.addEventListener('change', () => {
   state.renderQuality = renderQualityEl.value;
@@ -3017,6 +3026,7 @@ function applyTimeOfDay() {
 
 const timeOfDayEl = document.getElementById('timeOfDay');
 timeOfDayEl.value = state.timeOfDay;
+createSegments(timeOfDayEl);
 applyTimeOfDay();
 timeOfDayEl.addEventListener('change', () => {
   state.timeOfDay = timeOfDayEl.value;

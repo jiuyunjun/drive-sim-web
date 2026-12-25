@@ -2210,3 +2210,68 @@ button:focus-visible, summary:focus-visible, select:focus-visible, #miniMap:focu
   #ui.collapsed { flex-wrap: nowrap; }
   .panel .controlsSection { margin-inline: auto; }
 }
+
+/* ---------- Setup menu: flat rows, segmented choices, switches ---------- */
+.panel .setupTitle { margin-bottom: 0; }
+.panel .controlsSection { margin-block: 14px 12px; }
+.setupMain { display: grid; gap: 12px; }
+.panel .control-field, .panel .range-card.control-range, .panel .toggle-card { min-height: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+.panel .control-field { gap: 6px; }
+.panel .control-field > small { color: #93a8b7; font-size: 12px; line-height: 1.5; }
+.panel [hidden] { display: none !important; }
+
+.segments { display: grid; width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; padding: 3px; border-radius: 12px; background: #0b1520; border: 1px solid #b4c8d626; }
+.segments button { display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 40px; padding: 5px 4px; border: 0; border-radius: 9px; background: none; color: #b9cad6; font-size: 13px; font-weight: 600; line-height: 1.25; }
+.segments button:hover { background: #ffffff0f; }
+.segments button[aria-checked=true] { background: #26546e; color: #fff; }
+.segments small { font-size: 10.5px; font-weight: 400; opacity: .78; }
+
+.mapPicker { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 38px; padding: 6px 12px; border: 1px solid #b4c8d640; border-radius: 10px; background: #0b1520; color: #eef5fa; text-align: left; }
+.mapPicker:hover { background: #13222f; }
+.mapPicker > span { display: grid; min-width: 0; flex: 1; }
+.mapPicker strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
+.mapPicker small { color: #93a8b7; font-size: 12px; }
+.mapPicker em { flex: none; font-style: normal; font-size: 12px; color: #8fd3f5; }
+.mapPicker img { flex: none; width: 84px; height: 48px; object-fit: cover; border-radius: 8px; background: #22313b; }
+.mapPicker.is-large { width: 100%; padding: 7px 14px 7px 7px; border-radius: 12px; }
+.mapPicker.is-large strong { font-size: 14px; }
+
+.panel input[type=number] { min-height: 36px; padding: 4px 10px; color: #fff; background: #0b1520; border: 1px solid #b4c8d640; border-radius: 9px; }
+.panel .range-card.control-range { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; }
+.panel .range-card.control-range > span:first-child { padding: 0; font-size: 13px; color: #dbe7ef; }
+.panel .control-value { position: static; min-width: 0; padding: 0; background: none; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.panel .range-card.control-range input[type=range] { grid-column: 1 / -1; grid-row: 2; height: 26px; }
+.panel .range-card #mapWidth { width: 92px; }
+.panel .toggle-card { width: auto; flex-direction: row-reverse; justify-content: space-between; gap: 14px; min-height: 36px; cursor: pointer; }
+.panel .toggle-card span { font-size: 13px; color: #dbe7ef; }
+.panel .toggle-card input { appearance: none; flex: none; width: 42px; height: 25px; border-radius: 25px; background: #34495a; position: relative; cursor: pointer; transition: background .15s; }
+.panel .toggle-card input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 19px; height: 19px; border-radius: 50%; background: #fff; transition: translate .15s; }
+.panel .toggle-card input:checked { background: #3fae88; }
+.panel .toggle-card input:checked::after { translate: 17px 0; }
+.panel .toggle-card input:disabled { opacity: .45; cursor: default; }
+.panel .toggle-card input:focus-visible { outline: 2px solid #90e3ff; outline-offset: 2px; }
+
+.settingsFold > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; font-size: 14px; }
+.settingsFold > summary::-webkit-details-marker { display: none; }
+.settingsFold > summary::after { content: ""; flex: none; width: 7px; height: 7px; margin-right: 5px; border: solid #7f97a8; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; transition: rotate .15s; }
+.settingsFold[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+.settingsFoldBody { gap: 16px; grid-template-columns: minmax(0, 1fr); }
+/* The page's own 12-column spans mean nothing in these single-column groups. */
+.panel .settingsFoldBody > *, .panel .actionRow > *, .panel .setupMain > * { grid-column: auto; }
+.settingsFoldBody .curveCard { padding: 0; border: 0; background: none; box-shadow: none; }
+.actionRow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.actionRow > * { width: auto; min-height: 42px; }
+
+.keyGuide { display: grid; grid-template-columns: auto 1fr; gap: 9px 14px; margin: 0; align-items: center; font-size: 13px; }
+.settingsFoldBody h3 { margin: 0; font-size: 12px; font-weight: 600; color: #93a8b7; }
+.keyGuide dt { display: flex; gap: 4px; }
+.keyGuide dd { margin: 0; color: #dbe7ef; }
+.keyGuide kbd { min-width: 24px; padding: 3px 7px; border: 1px solid #b4c8d640; border-bottom-width: 2px; border-radius: 6px; background: #0b1520; color: #fff; font: 600 12px/1.3 inherit; font-family: inherit; text-align: center; white-space: nowrap; }
+
+@media (hover: none) and (pointer: coarse) {
+  .setupMain { grid-template-columns: 1fr 1.3fr; align-items: end; }
+  .segments button { min-height: 46px; }
+  .setupMain .mapPicker.is-large { min-height: 54px; padding: 4px 12px 4px 4px; }
+  .mapPicker img { width: 76px; height: 44px; }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 560px) { .setupMain { grid-template-columns: 1fr; } }

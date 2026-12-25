@@ -84,11 +84,11 @@ service cloud.firestore {
 
     match /reports/{docId} {
       function isValidReport(d) {
-        return d.keys().hasOnly(['mapId', 'exam', 'route', 'month', 'result', 'body', 'author', 'courseId', 'uid', 'likes', 'flags', 'createdAt'])
+        return d.keys().hasOnly(['mapId', 'exam', 'route', 'date', 'result', 'body', 'author', 'courseId', 'uid', 'likes', 'flags', 'createdAt'])
           && isText(d.mapId, 1, 80)
           && d.exam in ['gaimen', 'provisional', 'full', 'motorcycle', 'school', 'other']
           && isText(d.route, 0, 30)
-          && d.month is string && d.month.matches('([0-9]{4}-[0-9]{2})?')
+          && d.date is string && d.date.matches('([0-9]{4}-[0-9]{2}-[0-9]{2})?')
           && d.result in ['', 'pass', 'fail']
           && isText(d.body, 1, 500)
           && isText(d.author, 0, 20)

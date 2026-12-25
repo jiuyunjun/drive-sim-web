@@ -1,6 +1,7 @@
 // Everything people share: courses with their edit history, and notes from real test days.
 // Dialogs only; storage lives in course-service.js, which is loaded on first use.
 import { COURSE_LIMITS, RAMP_TYPES, WALL_TYPES, diffCourses, sampleRoute } from './course-data.js';
+import { createMapPicker } from './map-picker.js';
 import { getCurrentLocale, t } from './i18n.js';
 
 const AUTHOR_KEY = 'driveSimCourseAuthorV1';
@@ -65,7 +66,6 @@ export function createCommunity(host) {
   const loadService = async () => (service ??= await import('./course-service.js'));
   const locale = getCurrentLocale() === 'zh' ? 'zh-CN' : getCurrentLocale();
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
-  const months = new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'long' });
 
   const explain = (error) => {
     console.warn('Course sharing failed:', error, error?.cause ?? '');
@@ -256,6 +256,7 @@ export function createCommunity(host) {
       return node;
     });
     filters.forEach((node) => node.addEventListener('change', () => show()));
+    const faces = filters.map((node) => node.pickerButton ?? node);
     const list = el('ol', { className: listClass });
     const status = statusLine();
     const more = button('editorBtn', text('community.more'), () => loadPage());
@@ -282,16 +283,19 @@ export function createCommunity(host) {
       state.sort = sort;
       state.next = null;
       tabButtons.forEach((node) => node.setAttribute('aria-pressed', String(node.dataset.sort === sort)));
-      filters.forEach((node) => { node.hidden = sort === 'mine'; });
+      faces.forEach((node) => { node.hidden = sort === 'mine'; });
       list.replaceChildren();
       void loadPage();
     }
-    return { nodes: [el('div', { className: 'courseFilters' }, tabs, el('div', { className: 'editorGroup' }, ...filters)), status, list, more], show };
+    return { nodes: [el('div', { className: 'courseFilters' }, tabs, el('div', { className: 'editorGroup' }, ...faces)), status, list, more], show };
   }
 
   function mapFilter() {
     const node = el('select', {}, option('', text('community.allMaps')), ...host.mapIds().map((id) => option(id, host.mapLabel(id))));
     node.setAttribute('aria-label', text('community.filter'));
+    // The picker's button goes next to the select, so both need a parent first.
+    el('span', {}, node);
+    createMapPicker(node, { label: host.mapLabel });
     return node;
   }
 
@@ -413,7 +417,7 @@ export function createCommunity(host) {
         card.append(
           el('div', { className: 'reportTags' }, ...tags.map(([label, kind = '']) => el('span', { className: kind, textContent: label }))),
           el('p', { textContent: item.body }),
-          el('span', { className: 'courseMeta', textContent: [credit(item), item.month ? text('reports.takenIn', { month: months.format(new Date(`${item.month}-15`)) }) : ''].filter(Boolean).join(' · ') }),
+          el('span', { className: 'courseMeta', textContent: [credit(item), item.date ? text('reports.takenOn', { date: dates.format(new Date(`${item.date}T12:00`)) }) : ''].filter(Boolean).join(' · ') }),
           el('div', { className: 'editorGroup' }, likeButton(item, status),
             item.courseId ? button('editorBtn', text('reports.openCourse'), async () => {
               const course = await fetchShared(item.courseId);
@@ -435,12 +439,14 @@ export function createCommunity(host) {
     function fillForm() {
       const where = el('select', {}, ...host.mapIds().map((id) => option(id, host.mapLabel(id))));
       if (map.value) where.value = map.value;
+      el('span', {}, where);
+      createMapPicker(where, { label: host.mapLabel });
       const kind = el('select', { required: true }, option('', text('reports.choose')), ...examOptions());
       kind.value = exam.value;
       const route = el('input', { type: 'text', maxLength: 30, placeholder: text('reports.routePlaceholder') });
       const now = new Date();
-      const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      const month = el('input', { type: 'month', max: thisMonth, value: thisMonth, placeholder: 'YYYY-MM', pattern: '\\d{4}-\\d{2}' });
+      const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+      const date = el('input', { type: 'date', max: today, min: '2000-01-01', value: today });
       const result = el('select', {}, option('', text('reports.resultNone')), option('pass', text('reports.pass')), option('fail', text('reports.fail')));
       const body = el('textarea', { required: true, maxLength: 500, rows: 5, placeholder: text('reports.bodyPlaceholder') });
       const author = el('input', { type: 'text', maxLength: COURSE_LIMITS.author, placeholder: text('publish.authorPlaceholder'), value: readAuthor() });
@@ -450,8 +456,8 @@ export function createCommunity(host) {
       const submit = el('button', { type: 'submit', className: 'editorBtn is-primary', textContent: text('reports.submit') });
       form.replaceChildren(
         el('div', { className: 'reportGrid' },
-          field(text('reports.where'), where, true), field(text('reports.exam'), kind, true),
-          field(text('reports.route'), route), field(text('reports.month'), month), field(text('reports.result'), result), field(text('publish.author'), author)),
+          field(text('reports.where'), where.pickerButton, true), field(text('reports.exam'), kind, true),
+          field(text('reports.route'), route), field(text('reports.date'), date), field(text('reports.result'), result), field(text('publish.author'), author)),
         field(text('reports.body'), body, true),
         driven ? el('label', { className: 'courseCheck' }, attach, el('span', { textContent: text('reports.attach', { name: driven.name }) })) : '',
         el('p', { className: 'courseNote', textContent: text('reports.notice') }), status, submit);
@@ -462,7 +468,7 @@ export function createCommunity(host) {
         status.textContent = text('publish.sending');
         try {
           await (await loadService()).publishReport({
-            mapId: where.value, exam: kind.value, route: route.value, month: month.value, result: result.value,
+            mapId: where.value, exam: kind.value, route: route.value, date: date.value, result: result.value,
             body: body.value, author: author.value, courseId: attach?.checked ? driven.id : '',
           });
           rememberAuthor(author.value);

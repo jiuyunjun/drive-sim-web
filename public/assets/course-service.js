@@ -105,6 +105,9 @@ function toCourse(snapshot, uid) {
   };
 }
 
+// A real calendar day, YYYY-MM-DD.
+const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toJSON()?.slice(0, 10) === value;
+
 function toReport(snapshot, uid) {
   const data = snapshot.data();
   if (isHidden(data, uid)) return null;
@@ -114,7 +117,7 @@ function toReport(snapshot, uid) {
     mapId: String(data.mapId),
     exam: String(data.exam),
     route: String(data.route),
-    month: /^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) ? data.month : '',
+    date: isDay(data.date) ? data.date : '',
     result: ['pass', 'fail'].includes(data.result) ? data.result : '',
     body: String(data.body),
     courseId: String(data.courseId),
@@ -243,12 +246,12 @@ export function publishCourse({ name, author, message, course }) {
   });
 }
 
-export function publishReport({ mapId, exam, route, month, result, body, author, courseId }) {
+export function publishReport({ mapId, exam, route, date, result, body, author, courseId }) {
   return call(async (service) => {
     const { uid } = await signIn(service);
     return create(service, uid, service.store.doc(service.store.collection(service.db, 'reports')), {
       mapId, exam, result, courseId,
-      month: /^\d{4}-\d{2}$/.test(month) ? month : '',
+      date: isDay(date) ? date : '',
       route: route.trim().slice(0, 30),
       body: body.trim().slice(0, 500),
       author: author.trim().slice(0, COURSE_LIMITS.author),

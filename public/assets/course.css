@@ -22,9 +22,48 @@
 .courseLike[aria-pressed=true] { background: #5b2233; border-color: #ff8fa6; color: #ffd5dd; }
 .editorGroup { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
-#courseEntry { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-block: 0 16px; }
-.courseEntryBtn.is-wide { grid-column: 1 / -1; }
-.courseEntryBtn { min-height: 46px; white-space: normal; background: #17394a; border-color: #75c9ed55; }
+#courseEntry { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-block: 0 14px; }
+.courseEntryBtn { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 66px; padding: 8px 4px; white-space: normal; line-height: 1.25; background: #17394a; border-color: #75c9ed44; }
+.courseEntryBtn::before { content: ""; width: 22px; height: 22px; background: #8fd3f5; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.courseEntryBtn.is-edit { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 20c0-7 12-4 12-11'/%3E%3Ccircle cx='6' cy='20' r='1.6'/%3E%3Cpath d='M18 9s-4-3.2-4-5.4a4 4 0 0 1 8 0C22 5.8 18 9 18 9z'/%3E%3C/svg%3E"); }
+.courseEntryBtn.is-community { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 20s-8-4.8-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.2 12 20 12 20z'/%3E%3C/svg%3E"); }
+.courseEntryBtn.is-reports { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 5h16v11H11l-4.5 4v-4H4zM8 9h8M8 12h5'/%3E%3C/svg%3E"); }
+
+/* ---------- Map picker ---------- */
+.mapPickerDialog header { gap: 14px; }
+.mapPickerDialog header h2 { flex: none; }
+.mapPickerDialog input[type=search] { flex: 1; min-width: 0; max-width: 380px; margin-left: auto; min-height: 40px; padding: 8px 14px; font: inherit; font-size: 16px; color: #fff; border: 1px solid #b4c8d640; border-radius: 10px; background: #0b1520; color-scheme: dark; }
+.courseDialogBody.pickerBody { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 20px; overflow: hidden; }
+.pickerPlaces, .pickerList { overflow-y: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; scrollbar-color: #536c80 transparent; }
+.pickerPlaces > div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.pickerPlaces h3 { width: 100%; margin: 0; font-size: 12px; font-weight: 600; color: #93a8b7; }
+.pickerPlaces button { min-height: 34px; padding: 5px 11px; border: 1px solid #b4c8d633; border-radius: 9px; background: #182837; color: #dbe7ef; font-size: 13px; white-space: nowrap; }
+.pickerPlaces button[aria-pressed=true] { background: #26546e; border-color: #75c9ed; color: #fff; }
+.pickerPlaces small { margin-left: 5px; color: #8fd3f5; }
+.pickerList:focus-visible { outline: none; }
+.pickerList h3 { margin: 0 0 9px; font-size: 14px; color: #cedce7; }
+.pickerExtras { display: flex; gap: 8px; margin-bottom: 16px; }
+.mapCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.mapCard { display: grid; align-content: start; gap: 3px; padding: 6px 6px 9px; border: 2px solid transparent; border-radius: 12px; background: #182837; color: #eef5fa; text-align: left; }
+.mapCard:hover { background: #22384a; }
+.mapCard[aria-pressed=true] { border-color: #5fe0b4; }
+.mapCard img { width: 100%; height: auto; aspect-ratio: 240 / 137; object-fit: cover; border-radius: 8px; background: #22313b; }
+.mapCard span { padding: 3px 4px 0; font-size: 13px; line-height: 1.35; font-weight: 600; }
+.mapCard small { padding: 0 4px; font-size: 12px; color: #93a8b7; }
+@media (max-width: 760px) {
+  .courseDialogBody.pickerBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+  .pickerPlaces { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .pickerPlaces > div { flex: none; flex-wrap: nowrap; align-items: center; margin: 0; }
+  .pickerPlaces h3 { width: auto; }
+}
+@media (max-height: 520px) and (min-width: 561px) {
+  .courseDialogBody.pickerBody { grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: none; }
+  .pickerPlaces { display: block; overflow-y: auto; }
+  .pickerPlaces > div { flex-wrap: wrap; margin-bottom: 10px; }
+  .pickerPlaces h3 { width: 100%; }
+  .mapPickerDialog header { padding: 8px 10px 6px 16px; }
+  .mapCards { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+}
 
 /* ---------- Editor ---------- */
 #courseEditor { position: fixed; inset: 0; z-index: 130; }
@@ -163,8 +202,11 @@ body.course-editing #firstRunHint { visibility: hidden; }
 .reportForm { padding: 16px; margin-bottom: 18px; border-radius: 14px; background: #182837; }
 .reportForm[hidden] { display: none; }
 .reportGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-.reportForm select, .reportForm input[type=month] { width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: #fff; border: 1px solid #b4c8d640; border-radius: 10px; background: #0b1520; color-scheme: dark; }
+.reportForm select, .reportForm input[type=date] { width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: #fff; border: 1px solid #b4c8d640; border-radius: 10px; background: #0b1520; color-scheme: dark; }
 .courseFilters .editorGroup select { max-width: 230px; }
+.reportGrid .mapPicker { width: 100%; min-height: 44px; }
+.courseFilters .mapPicker { max-width: 260px; }
+.courseFilters .mapPicker[hidden] { display: none; }
 .reportList { list-style: none; margin: 0 0 14px; padding: 0; }
 .reportCard { display: grid; gap: 9px; padding: 16px 0; border-top: 1px solid #ffffff17; }
 .reportCard p { margin: 0; font-size: 15px; line-height: 1.65; color: #eaf3f9; white-space: pre-line; overflow-wrap: anywhere; }

@@ -1,49 +1,100 @@
 // Shared layout for all three entry points. Existing controls retain their IDs/events.
 export function setupDrivingLayout() {
   const copy = {
-    zh: { setup: '驾驶准备', lead: '选好车辆和地图，就可以出发。', start: '开始驾驶', tuning: '驾驶手感与声音', map: '地图编辑与起点', help: '操作指南', about: '关于与常见问题', data: '详细驾驶数据', reset: '重置', hint: '点击小地图可展开，拖动和滚轮可调整视野。' },
-    en: { setup: 'Ready to drive', lead: 'Choose your vehicle and map, then head out.', start: 'Start driving', tuning: 'Handling & sound', map: 'Map editor & spawn', help: 'How to drive', about: 'About & FAQ', data: 'Driving details', reset: 'Reset', hint: 'Click the mini map to expand. Drag and scroll to explore.' },
-    ja: { setup: 'ドライブの準備', lead: '車両とマップを選んで、出発しましょう。', start: '運転を始める', tuning: '操作感とサウンド', map: 'マップ編集・開始位置', help: '操作ガイド', about: '概要・よくある質問', data: '走行データ', reset: 'リセット', hint: 'ミニマップをクリックで拡大。ドラッグとホイールで表示を調整できます。' },
+    zh: { setup: '驾驶准备', start: '开始驾驶', picture: '画面', tuning: '手感与声音', phone: '手机操作与震动', map: '自定义地图与起点', help: '操作指南', about: '关于与常见问题', data: '坐标与导出', reset: '重置', hint: '点击小地图可展开，拖动和滚轮可调整视野。',
+      keyboard: '键盘', gamepad: '手柄', touch: '触屏',
+      keys: [[['W', 'A', 'S', 'D'], '驾驶（方向键也可以）'], [['空格'], '刹车'], [['Q', 'E'], '左 / 右转向灯'], [['V'], '切换视角'], [['O'], '重置车辆']],
+      pad: [[['左摇杆'], '转向'], [['RT', 'LT'], '油门 / 刹车'], [['A'], '倒车'], [['LB', 'RB'], '左 / 右转向灯'], [['Y'], '切换视角'], [['Start'], '重置车辆']],
+      taps: [[['左下滑动区'], '左右滑动转向'], [['右下按钮'], '油门、刹车、后退'], [['右侧拨杆'], '上拨左灯，下拨右灯'], [['拖动画面'], '环顾四周'], [['左上图标'], '菜单、切换视角、重置']] },
+    en: { setup: 'Ready to drive', start: 'Start driving', picture: 'Picture', tuning: 'Handling & sound', phone: 'Phone controls & vibration', map: 'Custom map & start point', help: 'How to drive', about: 'About & FAQ', data: 'Coordinates & export', reset: 'Reset', hint: 'Click the mini map to expand. Drag and scroll to explore.',
+      keyboard: 'Keyboard', gamepad: 'Gamepad', touch: 'Touch',
+      keys: [[['W', 'A', 'S', 'D'], 'Drive (arrow keys work too)'], [['Space'], 'Brake'], [['Q', 'E'], 'Left / right signal'], [['V'], 'Change view'], [['O'], 'Reset vehicle']],
+      pad: [[['Left stick'], 'Steer'], [['RT', 'LT'], 'Throttle / brake'], [['A'], 'Reverse'], [['LB', 'RB'], 'Left / right signal'], [['Y'], 'Change view'], [['Start'], 'Reset vehicle']],
+      taps: [[['Pad, lower left'], 'Swipe to steer'], [['Buttons, lower right'], 'Throttle, brake, reverse'], [['Lever, right'], 'Up for left signal, down for right'], [['Drag the picture'], 'Look around'], [['Icons, top left'], 'Menu, change view, reset']] },
+    ja: { setup: 'ドライブの準備', start: '運転を始める', picture: '画面', tuning: '操作感とサウンド', phone: 'スマホ操作と振動', map: 'マップの追加・開始位置', help: '操作ガイド', about: '概要・よくある質問', data: '座標と書き出し', reset: 'リセット', hint: 'ミニマップをクリックで拡大。ドラッグとホイールで表示を調整できます。',
+      keyboard: 'キーボード', gamepad: 'ゲームパッド', touch: 'タッチ',
+      keys: [[['W', 'A', 'S', 'D'], '運転（矢印キーも可）'], [['Space'], 'ブレーキ'], [['Q', 'E'], '左 / 右ウインカー'], [['V'], '視点切替'], [['O'], '車両をリセット']],
+      pad: [[['左スティック'], 'ハンドル'], [['RT', 'LT'], 'アクセル / ブレーキ'], [['A'], '後退'], [['LB', 'RB'], '左 / 右ウインカー'], [['Y'], '視点切替'], [['Start'], '車両をリセット']],
+      taps: [[['左下のパッド'], 'スワイプで操舵'], [['右下のボタン'], 'アクセル・ブレーキ・後退'], [['右のレバー'], '上で左、下で右ウインカー'], [['画面をドラッグ'], '周りを見る'], [['左上のアイコン'], 'メニュー・視点・リセット']] },
   }[document.documentElement.lang.slice(0, 2)] || null;
   if (!copy) return;
+  const isTouch = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const byId = id => document.getElementById(id);
+  const make = (tag, className, textContent = '') => Object.assign(document.createElement(tag), { className, textContent });
+  // The card or toggle a control sits in, as written in the page.
+  const field = id => byId(id).closest('.control-field, .control-range, .toggle-card') ?? byId(id);
   const panel = document.querySelector('.panel');
   const section = panel.querySelector('.controlsSection');
-  const grids = [...section.querySelectorAll(':scope > .controlGrid')];
+
   const fold = (title, nodes) => {
-    const details = document.createElement('details'); details.className = 'settingsFold';
-    const summary = document.createElement('summary'); summary.textContent = title;
-    const body = document.createElement('div'); body.className = 'settingsFoldBody';
-    details.append(summary, body); nodes.filter(Boolean).forEach(n => body.append(n)); return details;
+    const details = make('details', 'settingsFold');
+    const body = make('div', 'settingsFoldBody'); body.append(...nodes.filter(Boolean));
+    details.append(make('summary', '', title), body);
+    // One section at a time keeps the menu short.
+    details.addEventListener('toggle', () => {
+      if (details.open) panel.querySelectorAll('.settingsFold[open]').forEach(other => { if (other !== details) other.open = false; });
+    });
+    return details;
   };
-  const title = document.createElement('h2'); title.className = 'setupTitle'; title.textContent = copy.setup;
-  const lead = document.createElement('p'); lead.className = 'setupLead'; lead.textContent = copy.lead;
+  const guide = (title, rows) => {
+    const list = make('dl', 'keyGuide');
+    for (const [keys, meaning] of rows) {
+      const term = make('dt', ''); term.append(...keys.map(key => make('kbd', '', key)));
+      list.append(term, make('dd', '', meaning));
+    }
+    return [make('h3', '', title), list];
+  };
+
   const hero = panel.querySelector('h1'); hero.classList.add('appBrand');
   panel.querySelector(':scope > p').hidden = true;
-  hero.after(title, lead);
-  const tips = panel.querySelector('.tips');
-  const actions = document.createElement('div'); actions.className = 'driveActions';
-  const start = document.createElement('button'); start.type = 'button'; start.className = 'startDriving'; start.textContent = copy.start;
+  hero.after(make('h2', 'setupTitle', copy.setup));
+  panel.querySelector('.tips').hidden = true;
+
+  const actions = make('div', 'driveActions');
+  const start = make('button', 'startDriving', copy.start); start.type = 'button';
   start.addEventListener('click', () => {
-    document.getElementById('uiToggle').click();
-    document.getElementById('app').focus({ preventScroll: true });
+    byId('uiToggle').click();
+    byId('app').focus({ preventScroll: true });
   });
-  document.getElementById('app').tabIndex = -1;
-  actions.append(start, document.getElementById('resetBtn'));
-  const viewButton = document.getElementById('viewBtn');
-  const mapActions = grids[1];
-  const tuning = fold(copy.tuning, grids.slice(3));
-  tuning.lastChild.append(panel.querySelector('.curveCard'));
-  const map = fold(copy.map, [mapActions, grids[2], panel.querySelector('.panelUtility')]);
-  const help = fold(copy.help, [tips]);
-  const hint = document.createElement('p'); hint.textContent = copy.hint; help.lastChild.append(hint);
-  const telemetry = [...document.querySelector('#hud .status').children].slice(2, 6);
-  const data = fold(copy.data, telemetry);
-  const about = fold(copy.about, [panel.querySelector('.aboutSection')]);
-  const courseEntry = document.createElement('div'); courseEntry.id = 'courseEntry';
-  section.after(courseEntry, tuning, map, help, data, about);
+  byId('app').tabIndex = -1;
+  actions.append(start, byId('resetBtn'));
+
+  const row = (...nodes) => { const node = make('div', 'actionRow'); node.append(...nodes); return node; };
+  const scale = field('mapScale'), width = byId('mapWidth');
+  // One card for the map's size: the slider, with the exact number to type beside it.
+  const widthLabel = field('mapWidth').querySelector('span');
+  scale.querySelector('span').replaceWith(widthLabel);
+  byId('mapScaleValue').hidden = true;
+  scale.append(width);
+
+  const viewButton = byId('viewBtn');
+  const primary = make('div', 'setupMain'); primary.append(field('vehicleType'), field('mapPreset'));
+  const courseEntry = make('div', ''); courseEntry.id = 'courseEntry';
+  const help = isTouch
+    ? [...guide(copy.touch, copy.taps), ...guide(copy.gamepad, copy.pad)]
+    : [...guide(copy.keyboard, copy.keys), ...guide(copy.gamepad, copy.pad), make('p', '', copy.hint)];
+  const about = panel.querySelector('.aboutSection');
+  // Twenty-seven links are for search engines and the curious; the picker is for driving.
+  const courseList = about.querySelector('.courseList'), courseFold = make('details', 'faqItem');
+  const courseTitle = courseList.previousElementSibling.previousElementSibling;
+  courseFold.append(make('summary', '', courseTitle.textContent));
+  courseTitle.replaceWith(courseFold);
+  courseFold.append(courseFold.nextElementSibling, courseList);
+  const folds = [
+    fold(copy.picture, [field('timeOfDay'), field('renderQuality')]),
+    fold(copy.tuning, [field('maxSpeed'), field('steeringSensitivity'), field('autoCenterSteering'), field('masterVolume'), panel.querySelector('.curveCard')]),
+    fold(copy.phone, [field('mobileLinearThrottle'), field('mobileLinearThrottleInvert'), field('hapticEnabled'), byId('hapticHelp'), byId('hapticTest')]),
+    fold(copy.map, [row(byId('mapInput').closest('label'), byId('setSpawnBtn')), scale]),
+    fold(copy.help, help),
+    fold(copy.about, [about]),
+    fold(copy.data, [...[...document.querySelector('#hud .status').children].slice(2, 6), panel.querySelector('.panelUtility')]),
+  ];
+  folds[2].hidden = !isTouch;
+  section.replaceChildren(primary);
+  section.after(courseEntry, ...folds);
   // Everything scrolls except the start bar, so "Start driving" stays reachable
   // on short phone screens no matter how far the settings folds are opened.
-  const scroll = document.createElement('div'); scroll.className = 'panelScroll';
+  const scroll = make('div', 'panelScroll');
   scroll.append(...panel.childNodes);
   panel.append(scroll, actions);
   const quick = document.getElementById('collapsedQuickActions');
