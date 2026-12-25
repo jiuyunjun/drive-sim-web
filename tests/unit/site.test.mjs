@@ -30,6 +30,12 @@ test('every page in the sitemap is complete and consistent', () => {
   }
 });
 
+test('what search engines read first is in the page itself, in its own language', () => {
+  for (const [lang, word] of [['ja', /シミュレーター/], ['zh', /模拟/], ['en', /Simulator/]]) assert.match(read(`${lang}/index.html`).match(/<h1[^>]*>(.*?)<\/h1>/)[1], word);
+  const front = read('index.html');
+  for (const word of ['外免切替', '試験場', '免許センター', '運転シミュレーター']) assert.ok(front.slice(front.indexOf('<body>')).includes(word), word);
+});
+
 test('the service worker caches every script and style, and nothing that is gone', () => {
   const list = [...read('sw.js').split('];')[0].matchAll(/'\/([^']+)'/g)].map(([, path]) => path);
   for (const path of list) assert.ok(existsSync(PUBLIC + path), path);

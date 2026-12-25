@@ -30,8 +30,7 @@ def characters(locale):
     texts = [section((ROOT / 'assets' / name).read_text('utf8'), locale) for name in ('i18n.js', 'ui-layout.js')]
     texts.append((ROOT / 'assets' / 'map-regions.js').read_text('utf8'))
     texts += [re.sub(r'<(script|style)[\s\S]*?</\1>|<[^>]+>', ' ', page.read_text('utf8')) for page in (ROOT / locale / 'courses').rglob('*.html')]
-    if locale == 'ja':
-        texts.append((ROOT / 'index.html').read_text('utf8'))
+    texts.append((ROOT / 'index.html').read_text('utf8'))  # holds all three languages
     return ''.join(sorted(set(ASCII + ''.join(texts)) - set('\r\n\t')))
 
 
