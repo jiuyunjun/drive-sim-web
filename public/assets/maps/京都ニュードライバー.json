@@ -2,10 +2,15 @@
   "image": "京都ニュードライバー.webp",
   "mapWidth": 450,
   "maxSpeed": 17,
-      "startPose": {
+  "startPose": {
     "x": 51.6,
     "z": -82.3,
     "heading": 0.27576202
-
+  },
+  "tiles": {
+    "width": 8192,
+    "height": 4665,
+    "size": 1024,
+    "gutter": 8
   }
 }

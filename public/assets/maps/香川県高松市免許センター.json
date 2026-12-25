@@ -5,6 +5,12 @@
   "startPose": {
     "x": 149.1,
     "z": -65.1,
-    "heading": 0.075790
+    "heading": 0.07579
+  },
+  "tiles": {
+    "width": 8192,
+    "height": 4665,
+    "size": 1024,
+    "gutter": 8
   }
 }
