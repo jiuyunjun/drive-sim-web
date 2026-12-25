@@ -2,15 +2,18 @@
 // `camera`; everything editable sits on a 2D canvas above it, where icons keep a usable
 // size at every zoom and signs can be read from above.
 import {
-  COURSE_LIMITS, SIGNAL_DEFAULTS, SIGN_KINDS, STOP_LINE, WALL_TYPES,
-  emptyCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, simplifyStroke,
+  COURSE_LIMITS, RAMP_TYPES, SIGNAL_DEFAULTS, SIGN_KINDS, STOP_LINE, WALL_TYPES,
+  emptyCourse, getRouteStartPose, nearestSample, rampSize, routeLength, sampleRoute, sanitizeCourse, scaleCourse, simplifyStroke,
 } from './course-data.js';
 import { drawSignFace } from './course-objects.js';
 
-const TOOLS = ['select', 'route', 'sign', 'signal', 'cone', 'pole', 'fence', 'block', 'erase'];
+const TOOLS = ['select', 'route', 'start', 'sign', 'signal', 'cone', 'pole', 'fence', 'block', 'bridge', 'slope', 'erase'];
 const TOOL_ICONS = {
   select: '<path d="M5 3l14 8-6 1.6L10 19z"/>',
   route: '<path d="M6 20c0-7 12-5 12-12" fill="none"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="5" r="2.6"/>',
+  start: '<path d="M8 3h8l2 5v11H6V8z"/><path d="M8.5 9h7" stroke="#101c29"/>',
+  bridge: '<path d="M9 2h6v20H9z"/><path d="M4 6v12M20 6v12" stroke-dasharray="2 3"/>',
+  slope: '<path d="M2 19 9 8h6l7 11z"/>',
   sign: '<path d="M3 4h18l-9 14z"/><path d="M12 18v4"/>',
   signal: '<rect x="2" y="7" width="20" height="9" rx="4.5" fill="none"/><circle cx="7" cy="11.5" r="1.7"/><circle cx="12" cy="11.5" r="1.7"/><circle cx="17" cy="11.5" r="1.7"/>',
   cone: '<path d="M10.5 3h3L18 19H6z"/><path d="M3 21h18"/>',
@@ -20,16 +23,29 @@ const TOOL_ICONS = {
   erase: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13" fill="none"/>',
 };
 const ACCENT = '#5fe0b4';
-const HANDLE_DISTANCE = 46;
+// From a sign to the little car that shows, and sets, where its traffic comes from.
+const HANDLE_DISTANCE = 62;
 const MAX_HISTORY = 60;
 
 const headingFrom = (dx, dz) => Math.atan2(dx, dz);
-// A wall runs along the right-hand axis of its heading.
-const wallEnds = (o) => {
-  const dx = -Math.cos(o.r) * o.len / 2, dz = Math.sin(o.r) * o.len / 2;
+// Objects with two ends: walls stand across their heading, ramps lie along it.
+const SPANS = { ...WALL_TYPES, ...RAMP_TYPES };
+const spanAngle = (o) => (o.type in WALL_TYPES ? Math.atan2(-Math.cos(o.r), Math.sin(o.r)) : o.r);
+const spanEnds = (o) => {
+  const angle = spanAngle(o), dx = Math.sin(angle) * o.len / 2, dz = Math.cos(angle) * o.len / 2;
   return [{ x: o.x - dx, z: o.z - dz }, { x: o.x + dx, z: o.z + dz }];
 };
-const wallFromEnds = (a, b) => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, r: Math.atan2(b.z - a.z, a.x - b.x), len: Math.hypot(b.x - a.x, b.z - a.z) });
+// Null when the two points are too close or too far apart for this type.
+const spanFromEnds = (type, a, b) => {
+  const { minLen = 1, maxLen = 80 } = SPANS[type];
+  const len = Math.hypot(b.x - a.x, b.z - a.z), angle = headingFrom(b.x - a.x, b.z - a.z);
+  if (len < 0.5) return null;
+  const used = Math.min(maxLen, Math.max(minLen, len)), k = used / len / 2;
+  return {
+    x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, len: used,
+    r: type in WALL_TYPES ? Math.atan2(b.z - a.z, a.x - b.x) : angle,
+  };
+};
 
 function el(tag, props = {}, ...children) {
   const { dataset, ...rest } = props;
@@ -52,6 +68,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
   let signKind = 'stop';
   let selection = null; // { kind: 'object' | 'point', index }
   let hover = null;
+  let start = null; // where a test drive begins; null means the start of the route
   let history = [], future = [];
   let view = { x: 0, z: 0, scale: 5 }; // scale: CSS pixels per metre
   let drag = null;
@@ -73,7 +90,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     change(() => { course.route = []; course.objects = []; });
     setSelection(null);
   });
-  const driveButton = button('editorBtn is-primary', text('editor.drive'), () => onDrive(getCourse()));
+  const driveButton = button('editorBtn is-primary', text('editor.drive'), () => onDrive(getCourse(), getStart()));
   const publishButton = button('editorBtn', text('editor.publish'), () => onPublish(getCourse()));
   const importButton = button('editorBtn', text('editor.import'), () => onImport());
   const exitButton = button('editorBtn', text('editor.exit'), () => onExit());
@@ -103,6 +120,16 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
   /* ---------- State ---------- */
 
   const getCourse = () => sanitizeCourse(course);
+  const getStart = () => start ?? getRouteStartPose(course);
+  // Dropped on the route, the car lines up with it.
+  function placeStart(point, reach) {
+    const { index, distance } = nearestSample(samples, point.x, point.z);
+    if (samples.length > 1 && distance * view.scale <= reach) {
+      const a = samples[Math.max(0, index - 1)], b = samples[Math.min(samples.length - 1, index + 1)];
+      start = { x: samples[index].x, z: samples[index].z, heading: headingFrom(b.x - a.x, b.z - a.z) };
+    } else start = { x: point.x, z: point.z, heading: getStart()?.heading ?? Math.PI };
+    dirty = true;
+  }
   const snapshot = () => JSON.stringify({ route: course.route, objects: course.objects });
 
   function refresh() {
@@ -116,6 +143,8 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     if (pending === null) return;
     const before = pending;
     pending = null;
+    // Round and limit in place, so open sliders keep editing the same objects.
+    getCourse().objects.forEach((clean, i) => Object.assign(course.objects[i], clean));
     if (before === snapshot()) return;
     history.push(before);
     if (history.length > MAX_HISTORY) history.shift();
@@ -181,13 +210,14 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     return grid;
   }
 
-  function slider(key, object, min, max) {
-    const value = el('output', { textContent: `${object[key]} s` });
-    const input = el('input', { type: 'range', min, max, step: 1, value: object[key] });
+  function slider(key, object, min, max, unit = 's', step = 1) {
+    const show = () => `${Math.round(object[key] * 10) / 10} ${unit}`;
+    const value = el('output', { textContent: show() });
+    const input = el('input', { type: 'range', min, max, step, value: object[key] });
     input.addEventListener('input', () => {
       begin();
       object[key] = Number(input.value);
-      value.textContent = `${object[key]} s`;
+      value.textContent = show();
       dirty = true;
     });
     input.addEventListener('change', commit);
@@ -211,6 +241,15 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       if (object.type === 'signal') {
         properties.append(slider('green', object, 3, 90), slider('yellow', object, 1, 10), slider('red', object, 3, 90), slider('offset', object, 0, 190));
       }
+      if (object.type === 'bridge') properties.append(slider('len', object, RAMP_TYPES.bridge.minLen, RAMP_TYPES.bridge.maxLen, 'm'));
+      if (object.type === 'slope') {
+        const { minLen, maxLen } = RAMP_TYPES.slope;
+        properties.append(slider('len', object, minLen, maxLen, 'm'), slider('width', object, 3, 12, 'm', 0.5), slider('height', object, 0.3, 3, 'm', 0.1), el('small', { textContent: text('props.slopeNote') }));
+      }
+      if (object.type === 'sign' || object.type === 'signal') {
+        actions.append(button('editorBtn', text('props.flip'), () => rotateSelected(Math.PI)));
+        if (routeHeading(object) !== null) actions.append(button('editorBtn', text('props.align'), () => change(() => { object.r = routeHeading(object); })));
+      }
       if (object.type !== 'cone' && object.type !== 'pole') {
         actions.append(
           button('editorBtn', '⟲ 15°', () => rotateSelected(Math.PI / 12)),
@@ -222,6 +261,9 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       properties.append(
         el('strong', { textContent: text('props.waypoint', { n: selection.index + 1 }) }),
         button('editorBtn is-danger', text('editor.delete'), removeSelected));
+    } else if (tool === 'start') {
+      properties.append(el('strong', { textContent: text('props.start') }));
+      if (start) properties.append(button('editorBtn', text('props.startReset'), () => { start = null; dirty = true; syncProperties(); }));
     } else if (tool === 'sign') {
       properties.append(el('strong', { textContent: text('props.pickSign') }), signPicker(signKind, (kind) => {
         signKind = kind;
@@ -305,21 +347,34 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     const near = (p, r = reach) => Math.hypot(p.x - px, p.y - py) <= r;
     const object = selectedObject();
     if (object && tool !== 'erase') {
-      if (WALL_TYPES[object.type]) {
-        const end = wallEnds(object).findIndex((p) => near(toScreen(p.x, p.z)));
+      if (SPANS[object.type]) {
+        const end = spanEnds(object).findIndex((p) => near(toScreen(p.x, p.z)));
         if (end >= 0) return { kind: 'end', index: selection.index, end };
       } else if (object.type === 'sign' || object.type === 'signal') {
         const at = toScreen(object.x, object.z);
-        if (near({ x: at.x + Math.sin(object.r) * HANDLE_DISTANCE, y: at.y + Math.cos(object.r) * HANDLE_DISTANCE })) return { kind: 'rotate', index: selection.index };
+        if (near({ x: at.x - Math.sin(object.r) * HANDLE_DISTANCE, y: at.y - Math.cos(object.r) * HANDLE_DISTANCE })) return { kind: 'rotate', index: selection.index };
       }
     }
-    for (let i = course.objects.length - 1; i >= 0; i -= 1) {
+    if (tool === 'select' || tool === 'start') {
+      const car = getStart();
+      if (car && (start || tool === 'start') && near(toScreen(car.x, car.z), reach + 4)) return { kind: 'start' };
+    }
+    // Ramps are large and lie flat: whatever stands on them is picked first.
+    const order = course.objects.map((_, i) => i).sort((a, b) => (course.objects[a].type in RAMP_TYPES) - (course.objects[b].type in RAMP_TYPES) || b - a);
+    for (const i of order) {
       const o = course.objects[i];
-      if (WALL_TYPES[o.type]) {
-        const [a, b] = wallEnds(o).map((p) => toScreen(p.x, p.z));
+      if (o.type in RAMP_TYPES) {
+        const [a, b] = spanEnds(o).map((p) => toScreen(p.x, p.z));
+        if (distanceToSegment(px, py, a, b) <= Math.max(reach * 0.7, rampSize(o).width / 2 * view.scale)) return hitWaypoint(near) ?? { kind: 'object', index: i };
+      } else if (WALL_TYPES[o.type]) {
+        const [a, b] = spanEnds(o).map((p) => toScreen(p.x, p.z));
         if (distanceToSegment(px, py, a, b) <= reach * 0.7) return { kind: 'object', index: i };
       } else if (near(toScreen(o.x, o.z), o.type === 'sign' || o.type === 'signal' ? reach + 4 : reach * 0.75)) return { kind: 'object', index: i };
     }
+    return hitWaypoint(near);
+  }
+
+  function hitWaypoint(near) {
     for (let i = course.route.length - 1; i >= 0; i -= 1) {
       if (near(toScreen(...course.route[i]))) return { kind: 'point', index: i };
     }
@@ -344,7 +399,8 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
   }
 
   // New signs face traffic following the route when one passes close by.
-  function defaultHeading(point) {
+  const defaultHeading = (point) => routeHeading(point) ?? Math.PI;
+  function routeHeading(point) {
     let best = 9, heading = null;
     for (let i = 1; i < samples.length; i += 1) {
       const distance = Math.hypot(samples[i].x - point.x, samples[i].z - point.z);
@@ -353,7 +409,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
         heading = headingFrom(samples[i].x - samples[i - 1].x, samples[i].z - samples[i - 1].z);
       }
     }
-    return heading ?? Math.PI;
+    return heading;
   }
 
   /* ---------- Pointer input ---------- */
@@ -397,7 +453,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     if (pointers.size > 2) return;
 
-    const start = clampToMap(toWorld(at.x, at.y));
+    const start0 = clampToMap(toWorld(at.x, at.y));
     const reach = isTouchPointer(event) ? 24 : 13;
     if (event.button === 1 || event.button === 2) {
       drag = { mode: 'pan', last: at };
@@ -405,6 +461,12 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     const hit = hitTest(at.x, at.y, reach);
 
+    if (hit?.kind === 'start' || tool === 'start') {
+      if (!hit) placeStart(start0, reach);
+      drag = { mode: hit ? 'start' : 'aim', start: at, reach };
+      syncProperties();
+      return;
+    }
     if (tool === 'erase') {
       if (hit) change(() => { (hit.kind === 'point' ? course.route : course.objects).splice(hit.index, 1); });
       return;
@@ -413,14 +475,14 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       begin();
       if (hit.kind === 'object' || hit.kind === 'point') setSelection({ kind: hit.kind, index: hit.index });
       const origin = hit.kind === 'point' ? { x: course.route[hit.index][0], z: course.route[hit.index][1] } : course.objects[hit.index];
-      drag = { mode: hit.kind, index: hit.index, end: hit.end, dx: origin.x - start.x, dz: origin.z - start.z };
+      drag = { mode: hit.kind, index: hit.index, end: hit.end, dx: origin.x - start0.x, dz: origin.z - start0.z };
       return;
     }
     if (tool === 'select') {
       const insert = routeInsertIndex(at.x, at.y, reach);
       if (insert > 0 && course.route.length < COURSE_LIMITS.routePoints) {
         begin();
-        course.route.splice(insert, 0, [start.x, start.z]);
+        course.route.splice(insert, 0, [start0.x, start0.z]);
         setSelection({ kind: 'point', index: insert });
         refresh();
         drag = { mode: 'point', index: insert, dx: 0, dz: 0 };
@@ -432,21 +494,22 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     if (tool === 'route') {
       setSelection(null);
-      drag = { mode: 'stroke', start: at, points: [[start.x, start.z]], moved: false };
+      drag = { mode: 'stroke', start: at, points: [[start0.x, start0.z]], moved: false };
       return;
     }
     if (course.objects.length >= COURSE_LIMITS.objects) { warnLimit(); return; }
     begin();
-    const object = { type: tool, x: start.x, z: start.z, r: 0 };
+    const object = { type: tool, x: start0.x, z: start0.z, r: 0 };
     if (tool === 'sign') object.kind = signKind;
     if (tool === 'signal') Object.assign(object, SIGNAL_DEFAULTS);
-    if (tool === 'sign' || tool === 'signal') object.r = defaultHeading(start);
-    if (WALL_TYPES[tool]) Object.assign(object, { len: 4, r: defaultHeading(start) });
+    if (tool === 'sign' || tool === 'signal') object.r = defaultHeading(start0);
+    if (SPANS[tool]) Object.assign(object, { len: SPANS[tool].len ?? 4, r: defaultHeading(start0) });
+    if (tool === 'slope') Object.assign(object, { width: RAMP_TYPES.slope.width, height: RAMP_TYPES.slope.height });
     course.objects.push(object);
     const index = course.objects.length - 1;
     // Cones and poles are usually laid in rows, so placing one leaves nothing selected.
     setSelection(tool === 'cone' || tool === 'pole' ? null : { kind: 'object', index });
-    drag = { mode: WALL_TYPES[tool] ? 'wall' : 'place', index, start: at, from: start };
+    drag = { mode: SPANS[tool] ? 'span' : 'place', index, start: at, from: start0 };
   });
 
   overlay.addEventListener('pointermove', (event) => {
@@ -484,22 +547,26 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       Object.assign(course.objects[drag.index], clampToMap({ x: world.x + drag.dx, z: world.z + drag.dz }));
     } else if (drag.mode === 'rotate') {
       const object = course.objects[drag.index];
-      object.r = headingFrom(world.x - object.x, world.z - object.z);
+      object.r = headingFrom(object.x - world.x, object.z - world.z);
+    } else if (drag.mode === 'start') {
+      placeStart(world, drag.reach);
+    } else if (drag.mode === 'aim') {
+      if (Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 14) start.heading = headingFrom(world.x - start.x, world.z - start.z);
     } else if (drag.mode === 'end') {
       const object = course.objects[drag.index];
-      const ends = wallEnds(object);
-      ends[drag.end] = world;
-      const next = wallFromEnds(...ends);
-      if (next.len >= 1 && next.len <= 80) Object.assign(object, next);
+      const ends = spanEnds(object);
+      // The other end stays put.
+      const next = spanFromEnds(object.type, ends[1 - drag.end], world);
+      if (next) Object.assign(object, next, { r: drag.end === 1 ? next.r : next.r + Math.PI });
     } else if (drag.mode === 'stroke') {
       if (Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 8) drag.moved = true;
       if (drag.moved) drag.points.push([world.x, world.z]);
     } else if (Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 12) {
       const object = course.objects[drag.index];
-      if (drag.mode === 'wall') {
-        const next = wallFromEnds(drag.from, world);
-        if (next.len >= 1 && next.len <= 80) Object.assign(object, next);
-      } else object.r = headingFrom(world.x - drag.from.x, world.z - drag.from.z);
+      if (drag.mode === 'span') {
+        const next = spanFromEnds(object.type, drag.from, world);
+        if (next) Object.assign(object, next);
+      } else object.r = headingFrom(drag.from.x - world.x, drag.from.z - world.z);
     }
   });
 
@@ -614,12 +681,99 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     });
   }
 
+  // A car seen from above, nose toward `angle` (0 = down the screen, as headings are).
+  function drawCar(x, y, angle, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-angle);
+    ctx.scale(size / 40, size / 40);
+    ctx.beginPath();
+    ctx.roundRect(-10, -20, 20, 40, 7);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#0c1720';
+    ctx.lineWidth = 2.5;
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#0c1720';
+    ctx.beginPath();
+    ctx.moveTo(-7.5, 8); ctx.lineTo(7.5, 8); ctx.lineTo(6, 1); ctx.lineTo(-6, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(-6, -13, 12, 5);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fillRect(-9, 16.5, 5, 3);
+    ctx.fillRect(4, 16.5, 5, 3);
+    ctx.restore();
+  }
+
+  function caption(label, x, y) {
+    ctx.font = 'bold 12px Arial, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const width = ctx.measureText(label).width + 14;
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - 10, width, 20, 6);
+    ctx.fillStyle = 'rgba(12, 23, 32, 0.88)';
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, x, y + 0.5);
+  }
+
+  function drawStart() {
+    const pose = getStart();
+    if (!pose || (!start && tool !== 'start')) return;
+    const at = toScreen(pose.x, pose.z);
+    dot(at.x, at.y, 25, 'rgba(117, 201, 237, 0.28)', '#75c9ed', 2);
+    drawCar(at.x, at.y, pose.heading, Math.max(36, 4.4 * view.scale), '#75c9ed');
+    caption(text('editor.startLabel'), at.x, at.y - 38);
+  }
+
+  function drawRamp(o, isSelected) {
+    const { width, len } = rampSize(o);
+    const at = toScreen(o.x, o.z), w = Math.max(o.type === 'bridge' ? 7 : 10, width * view.scale), l = len * view.scale;
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(-o.r);
+    ctx.beginPath();
+    ctx.rect(-w / 2, -l / 2, w, l);
+    if (o.type === 'bridge') ctx.fillStyle = '#aab3b9';
+    else {
+      // Light at the top, dark at the foot, with chevrons pointing uphill from both ends.
+      const shade = ctx.createLinearGradient(0, -l / 2, 0, l / 2);
+      [[0, '#3b4147'], [0.4, '#a9afb4'], [0.6, '#a9afb4'], [1, '#3b4147']].forEach((stop) => shade.addColorStop(...stop));
+      ctx.fillStyle = shade;
+    }
+    ctx.globalAlpha = 0.92;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = isSelected ? '#ffd35c' : o.type === 'bridge' ? '#f2c22b' : '#fff';
+    ctx.lineWidth = isSelected ? 3.5 : 2;
+    ctx.stroke();
+    if (o.type === 'slope') {
+      const arm = Math.min(w * 0.3, 16);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2.5;
+      for (const side of [-1, 1]) for (const share of [0.4, 0.31, 0.22]) {
+        const y = side * l * share;
+        ctx.beginPath();
+        ctx.moveTo(-arm, y + side * arm * 0.45); ctx.lineTo(0, y - side * arm * 0.45); ctx.lineTo(arm, y + side * arm * 0.45);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    if (isSelected) {
+      if (o.type === 'slope') caption(text('props.heightLabel', { n: o.height.toFixed(1) }), at.x, at.y);
+      spanEnds(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 8, '#fff', '#ffa826', 3));
+    }
+  }
+
   function drawObject(o, isSelected) {
+    if (o.type in RAMP_TYPES) { drawRamp(o, isSelected); return; }
     const at = toScreen(o.x, o.z);
     const forward = { x: Math.sin(o.r), y: Math.cos(o.r) };
     const right = { x: -Math.cos(o.r), y: Math.sin(o.r) };
     if (WALL_TYPES[o.type]) {
-      const ends = wallEnds(o).map((p) => toScreen(p.x, p.z));
+      const ends = spanEnds(o).map((p) => toScreen(p.x, p.z));
       const width = Math.max(6, WALL_TYPES[o.type].depth * view.scale);
       ctx.lineCap = 'butt';
       strokePath(ends, isSelected ? '#ffd35c' : 'rgba(0, 0, 0, 0.7)', width + (isSelected ? 6 : 3));
@@ -640,17 +794,23 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       strokePath(line, 'rgba(0, 0, 0, 0.6)', 6);
       strokePath(line, '#fff', 3.5);
     }
-    const tip = { x: at.x + forward.x * HANDLE_DISTANCE, y: at.y + forward.y * HANDLE_DISTANCE };
-    strokePath([at, tip], isSelected ? '#ffd35c' : 'rgba(255, 255, 255, 0.8)', isSelected ? 3 : 2);
-    if (isSelected) dot(tip.x, tip.y, 8, '#fff', '#ffa826', 3);
-    else {
-      ctx.beginPath();
-      ctx.moveTo(tip.x, tip.y);
-      ctx.lineTo(tip.x - forward.x * 9 + right.x * 6, tip.y - forward.y * 9 + right.y * 6);
-      ctx.lineTo(tip.x - forward.x * 9 - right.x * 6, tip.y - forward.y * 9 - right.y * 6);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.fill();
-    }
+    // Who it is for: a beam falls on the drivers who can read it, and a car comes from there.
+    const reach = isSelected ? HANDLE_DISTANCE : 44;
+    const car = { x: at.x - forward.x * reach, y: at.y - forward.y * reach };
+    const beam = ctx.createRadialGradient(at.x, at.y, 8, at.x, at.y, reach + 14);
+    const tint = isSelected ? '255, 211, 92' : '255, 255, 255';
+    beam.addColorStop(0, `rgba(${tint}, 0.75)`);
+    beam.addColorStop(1, `rgba(${tint}, 0.08)`);
+    const middle = Math.atan2(-forward.y, -forward.x);
+    ctx.beginPath();
+    ctx.moveTo(at.x, at.y);
+    ctx.arc(at.x, at.y, reach + 14, middle - 0.36, middle + 0.36);
+    ctx.closePath();
+    ctx.fillStyle = beam;
+    ctx.fill();
+    if (isSelected) dot(car.x, car.y, 21, 'rgba(255, 168, 38, 0.3)', '#ffa826', 2);
+    drawCar(car.x, car.y, o.r, isSelected ? 32 : 20, isSelected ? '#ffd35c' : '#e9f1f6');
+    if (isSelected) caption(text('editor.trafficLabel'), car.x, car.y + (forward.y > 0.3 ? -32 : 32));
     if (o.type === 'sign') {
       if (isSelected) dot(at.x, at.y, 21, 'rgba(255, 211, 92, 0.35)', '#ffd35c', 2);
       ctx.drawImage(signIcon(o.kind), at.x - 16, at.y - 16, 32, 32);
@@ -672,8 +832,11 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    const isSelected = (i) => selection?.kind === 'object' && selection.index === i;
+    course.objects.forEach((o, i) => { if (o.type in RAMP_TYPES) drawObject(o, isSelected(i)); });
     drawRoute();
-    course.objects.forEach((o, i) => drawObject(o, selection?.kind === 'object' && selection.index === i));
+    course.objects.forEach((o, i) => { if (!(o.type in RAMP_TYPES)) drawObject(o, isSelected(i)); });
+    drawStart();
   }
 
   /* ---------- Public API ---------- */
@@ -682,7 +845,9 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     camera,
     get isOpen() { return isOpen; },
     get course() { return getCourse(); },
-    open(nextMap, initial, canPublish = true) {
+    // `resumeAt`: where the vehicle is now, when coming back from a test drive.
+    open(nextMap, initial, canPublish = true, resumeAt = null) {
+      start = resumeAt;
       map = nextMap;
       course = scaleCourse(structuredClone(initial ?? emptyCourse(map.id, map.width)), map.width);
       course = { ...course, mapId: map.id, mapWidth: map.width };

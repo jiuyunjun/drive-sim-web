@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  COURSE_LIMITS, advanceRoute, boxesOverlap, circleHitsBox, diffCourses, emptyCourse, getRouteStartPose, isCourseEmpty,
+  COURSE_LIMITS, advanceRoute, boxesOverlap, circleHitsBox, diffCourses, emptyCourse, groundHeight, nearestSample, rampProfile, getRouteStartPose, isCourseEmpty,
   parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, wallBox,
 } from '../public/assets/course-data.js';
 import { selectTiles, tileRect } from '../public/assets/ground-tiles.js';
@@ -84,6 +84,21 @@ assert.ok(boxesOverlap(car, fence(0, 2.3, 0, 6)));
 assert.ok(!boxesOverlap(car, fence(0, 2.6, 0, 6)));
 assert.ok(!boxesOverlap(car, fence(1.5, 0, Math.PI / 2, 6)));
 assert.ok(boxesOverlap(car, fence(1.0, 0, Math.PI / 2, 6)));
+
+// Bridges and slopes
+const [bridge, slope, steep] = sanitizeCourse({ v: 1, mapId: 'm', mapWidth: 100, objects: [{ type: 'bridge', x: 0, z: 0, r: 0 }, { type: 'slope', x: 50, z: 0, r: Math.PI / 2 }, { type: 'slope', x: 0, z: 0, len: 12, height: 99 }] }).objects;
+assert.equal(groundHeight([bridge], 0, 0), 0.05);
+assert.equal(groundHeight([bridge], 0.2, 0), 0, 'the bridge is 30 cm wide');
+assert.equal(groundHeight([bridge], 0, 8), 0);
+near(groundHeight([slope], 50, 0), 1.5, 1e-9);
+assert.equal(groundHeight([slope], 50, 4), 0, 'beside the slope');
+assert.ok(groundHeight([slope], 40, 0) > 0.3 && groundHeight([slope], 40, 0) < 1.5, 'follows its heading');
+assert.ok(steep.height <= 0.9);
+let steepest = 0;
+for (const ramp of [slope, steep]) for (let a = -ramp.len / 2; a < ramp.len / 2; a += 0.05) steepest = Math.max(steepest, Math.abs(rampProfile(ramp, a + 0.05) - rampProfile(ramp, a)) / 0.05);
+assert.ok(steepest < 0.23, `grade ${steepest}`);
+assert.equal(scaleCourse({ ...emptyCourse('m', 100), objects: [bridge] }, 200).objects[0].len, 15);
+assert.equal(nearestSample(sampleRoute([[0, 0], [0, 100]], 1), 2, 40).index, 40);
 
 // Edit history
 const base = { ...emptyCourse('m', 100), route: [[0, 0], [10, 0]], objects: [{ type: 'cone', x: 1, z: 1, r: 0 }, { type: 'cone', x: 2, z: 2, r: 0 }, { type: 'sign', kind: 'stop', x: 5, z: 5, r: 0 }] };

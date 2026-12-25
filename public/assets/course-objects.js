@@ -1,6 +1,6 @@
 // Meshes for a course: route ribbon, signs, signals, cones, poles, fences and blocks.
 // Everything of one kind shares geometry and material, so a busy course stays cheap.
-import { STOP_LINE, WALL_TYPES, sampleRoute, signalPhase } from './course-data.js';
+import { RAMP_TYPES, STOP_LINE, WALL_TYPES, groundHeight, rampProfile, rampSize, sampleRoute, signalPhase } from './course-data.js';
 
 const RED = '#c8102e', BLUE = '#0b4ea2', WHITE = '#ffffff';
 const SIGN_FONT = '"Hiragino Sans", "Yu Gothic", Meiryo, "Microsoft YaHei", sans-serif';
@@ -208,6 +208,44 @@ export function createCourseObjects(THREE, mergeGeometries) {
   finishTexture.colorSpace = THREE.SRGBColorSpace;
   const finishMaterial = new THREE.MeshLambertMaterial({ map: finishTexture, ...onGround });
 
+  // A strip that follows the climb: `from`..`to` across it (right of the heading), lifted by
+  // `lift`, with walls down to the ground where `skirt` is set.
+  function rampStrip(object, from, to, lift, color, skirt = false) {
+    const { len } = rampSize(object);
+    const steps = object.type === 'bridge' ? 24 : Math.ceil(len / 0.5);
+    const position = [], index = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const along = (i / steps - 0.5) * len, y = rampProfile(object, along);
+      position.push(-from, y + lift, along, -to, y + lift, along, -from, 0, along, -to, 0, along);
+      if (i === 0) continue;
+      const a = i * 4 - 4, b = i * 4;
+      index.push(a, a + 1, b + 1, a, b + 1, b);
+      if (skirt) index.push(a, b, b + 2, a, b + 2, a + 2, a + 1, a + 3, b + 3, a + 1, b + 3, b + 1);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setIndex(index);
+    const flat = geometry.toNonIndexed();
+    flat.computeVertexNormals();
+    return paint(flat, color);
+  }
+  const rampMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  function buildRamp(object) {
+    const half = rampSize(object).width / 2;
+    const strips = object.type === 'bridge'
+      ? [rampStrip(object, -half, half, 0, '#8f979c', true), rampStrip(object, -half, -half + 0.035, 0.003, '#f2c22b'), rampStrip(object, half - 0.035, half, 0.003, '#f2c22b')]
+      : [rampStrip(object, -half, half, 0, '#55585b', true), ...[-1, 1].flatMap((side) => {
+        const outer = side * half, inner = side * (half - 0.18), line = side * (half - 0.45), lineEnd = side * (half - 0.6);
+        return [rampStrip(object, Math.min(outer, inner), Math.max(outer, inner), 0.14, '#c9c8c2', true), rampStrip(object, Math.min(line, lineEnd), Math.max(line, lineEnd), 0.012, '#f1f1ec')];
+      })];
+    const item = mesh(mergeGeometries(strips), rampMaterial);
+    item.userData.ownsGeometry = true;
+    return item;
+  }
+
+  let ramps = [];
+  const heightAt = (x, z) => (ramps.length ? groundHeight(ramps, x, z) : 0);
+
   let ribbon = null;
   let samples = [];
   let signals = [];
@@ -224,9 +262,11 @@ export function createCourseObjects(THREE, mergeGeometries) {
 
   function buildObject(object) {
     const root = new THREE.Group();
-    root.position.set(object.x, 0, object.z);
+    const isRamp = Object.hasOwn(RAMP_TYPES, object.type);
+    root.position.set(object.x, isRamp ? 0 : heightAt(object.x, object.z), object.z);
     root.rotation.y = object.r;
-    if (object.type === 'sign') {
+    if (isRamp) root.add(buildRamp(object));
+    else if (object.type === 'sign') {
       const materials = getSignMaterials(object.kind);
       const front = mesh(geometries.signFace, materials.front);
       front.position.set(0, 2.35, -0.05);
@@ -277,7 +317,8 @@ export function createCourseObjects(THREE, mergeGeometries) {
       const a = samples[Math.max(i - 1, 0)], b = samples[Math.min(i + 1, samples.length - 1)];
       const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const nx = -(b.z - a.z) / length * half, nz = (b.x - a.x) / length * half;
-      position.set([p.x + nx, 0.022, p.z + nz, p.x - nx, 0.022, p.z - nz], i * 6);
+      const left = [p.x + nx, p.z + nz], right = [p.x - nx, p.z - nz];
+      position.set([left[0], heightAt(...left) + 0.022, left[1], right[0], heightAt(...right) + 0.022, right[1]], i * 6);
       uv.set([1, i / 2.2, 0, i / 2.2], i * 4);
       if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
     });
@@ -308,6 +349,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
     samples = [];
     signals = [];
     entries = [];
+    ramps = [];
     falling.clear();
   }
 
@@ -316,9 +358,11 @@ export function createCourseObjects(THREE, mergeGeometries) {
     clear,
     get samples() { return samples; },
     get entries() { return entries; },
+    heightAt,
     build(course) {
       clear();
       if (!course) return;
+      ramps = course.objects.filter((object) => Object.hasOwn(RAMP_TYPES, object.type));
       buildRibbon(course.route);
       entries = course.objects.map(buildObject);
     },
@@ -330,7 +374,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
       if (entry.knocked) return;
       entry.knocked = true;
       const slide = Math.min(0.4 + Math.abs(speed) * 0.22, 3);
-      entry.push = { x: dirX * slide, z: dirZ * slide, fromX: entry.root.position.x, fromZ: entry.root.position.z, axis: new THREE.Vector3(dirZ, 0, -dirX) };
+      entry.push = { x: dirX * slide, z: dirZ * slide, fromX: entry.root.position.x, fromZ: entry.root.position.z, y: entry.root.position.y, axis: new THREE.Vector3(dirZ, 0, -dirX) };
       falling.add(entry);
     },
     standUp() {
@@ -339,7 +383,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
         if (!entry.knocked) return;
         entry.knocked = false;
         entry.fall = 0;
-        entry.root.position.set(entry.object.x, 0, entry.object.z);
+        entry.root.position.set(entry.object.x, heightAt(entry.object.x, entry.object.z), entry.object.z);
         entry.root.rotation.set(0, entry.object.r, 0);
       });
     },
@@ -355,7 +399,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
       for (const entry of falling) {
         entry.fall = Math.min(1, entry.fall + dt / 0.45);
         const ease = 1 - (1 - entry.fall) ** 2;
-        entry.root.position.set(entry.push.fromX + entry.push.x * ease, 0.1 * ease, entry.push.fromZ + entry.push.z * ease);
+        entry.root.position.set(entry.push.fromX + entry.push.x * ease, entry.push.y + 0.1 * ease, entry.push.fromZ + entry.push.z * ease);
         entry.root.quaternion.setFromAxisAngle(entry.push.axis, ease * Math.PI / 2);
         if (entry.fall === 1) falling.delete(entry);
       }

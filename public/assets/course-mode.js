@@ -1,8 +1,8 @@
 // Ties the course pieces to the simulator: opens the editor and drives a course (route,
 // signals, things that can be bumped into). Driving is deliberately not scored.
 import {
-  WALL_TYPES,
-  advanceRoute, boxesOverlap, circleHitsBox, emptyCourse, getRouteStartPose, isCourseEmpty,
+  RAMP_TYPES, WALL_TYPES,
+  advanceRoute, boxesOverlap, circleHitsBox, emptyCourse, getRouteStartPose, isCourseEmpty, nearestSample,
   parseCourse, sanitizeCourse, scaleCourse, wallBox,
 } from './course-data.js';
 import { createCourseObjects } from './course-objects.js';
@@ -15,11 +15,16 @@ const VEHICLE_BOX = {
   sedan: { halfLength: 2.25, halfWidth: 0.9 },
   motorcycle: { halfLength: 1.05, halfWidth: 0.34 },
 };
+// Where the tyres touch the ground: [left, forward] in metres from the vehicle's origin.
+const TYRES = {
+  sedan: [[0.72, 1.35], [-0.72, 1.35], [0.72, -1.35], [-0.72, -1.35]],
+  motorcycle: [[0, 0.72], [0, -0.715]],
+};
 
 // host: what the simulator lends to courses.
 //   scene, getMap(), getVehicle(), setVehicle(pose, speed), setStartPose(pose), resetVehicle(),
 //   loadMap(id), setMapWidth(width), mapLabel(id), mapIds(), thumbnailUrl(id), pause(), closeMenu(),
-//   onBump(), copyText(text), track(name, params), and the elements hudParent, menuParent, quickParent
+//   setGround({ y, pitch, roll }), onBump(), copyText(text), track(name, params), and the elements hudParent, menuParent, quickParent
 export function createCourseMode(THREE, mergeGeometries, host) {
   const objects = createCourseObjects(THREE, mergeGeometries);
   host.scene.add(objects.group);
@@ -30,6 +35,7 @@ export function createCourseMode(THREE, mergeGeometries, host) {
   let routeIndex = 0;
   let bumpedAt = -Infinity;
   let clock = 0;
+  let lastSeen = null;
 
   /* ---------- Drafts ---------- */
 
@@ -53,7 +59,7 @@ export function createCourseMode(THREE, mergeGeometries, host) {
   const editor = createCourseEditor(THREE, {
     t,
     onChange: saveDraft,
-    onDrive: (course) => { closeEditor(); drive(course); },
+    onDrive: (course, start) => { closeEditor(); drive(course, null, start); },
     onPublish: (course) => community.openPublish(course),
     onImport: () => community.openCourses({ mapId: host.getMap().id }),
     onExit: () => { closeEditor(); stop(); },
@@ -61,6 +67,9 @@ export function createCourseMode(THREE, mergeGeometries, host) {
 
   // Returns false when the user chose to keep the draft they already had.
   function openEditor(source = null) {
+    // Coming back from a test drive, the next one carries on from where this one stopped.
+    const { x, z, heading } = host.getVehicle();
+    const resumeAt = active ? { x, z, heading } : null;
     const map = host.getMap();
     const draft = readDraft(map.id);
     if (source && draft && !isCourseEmpty(draft) && JSON.stringify(draft) !== JSON.stringify(sanitizeCourse(source))
@@ -69,7 +78,7 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     host.closeMenu();
     objects.group.visible = false;
     hud.hidden = true;
-    editor.open(map, source ?? draft ?? emptyCourse(map.id, map.width), map.isBuiltIn);
+    editor.open(map, source ?? draft ?? emptyCourse(map.id, map.width), map.isBuiltIn, resumeAt);
     if (source) saveDraft(editor.course);
     host.track('course_edit', { map_id: map.id, remix: Boolean(editor.course.base) });
     return true;
@@ -114,14 +123,13 @@ export function createCourseMode(THREE, mergeGeometries, host) {
 
   /* ---------- Driving a course ---------- */
 
-  function drive(course, sharedEntry = null) {
+  function drive(course, sharedEntry = null, start = null) {
     active = scaleCourse(course, host.getMap().width);
     entry = sharedEntry;
     objects.build(active);
-    host.setStartPose(getRouteStartPose(active));
+    host.setStartPose(start ?? getRouteStartPose(active));
     host.closeMenu();
     host.resetVehicle();
-    restart();
     host.track('course_drive', { map_id: active.mapId, shared: Boolean(entry) });
   }
 
@@ -131,15 +139,42 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     entry = null;
     objects.clear();
     host.setStartPose(null);
+    host.setGround({ y: 0, pitch: 0, roll: 0 });
     syncHud();
   }
 
   function restart() {
     if (!active) return;
     objects.standUp();
-    objects.setProgress(0);
-    routeIndex = 0;
+    lastSeen = null;
+    joinRoute(host.getVehicle());
     syncHud();
+  }
+
+  // Started or teleported part-way along: pick the route up there instead of at its start.
+  function joinRoute({ x, z }) {
+    const { index, distance } = nearestSample(objects.samples, x, z);
+    routeIndex = distance < 8 ? index : 0;
+    objects.setProgress(routeIndex);
+  }
+
+  const tyreHeights = (pose, type) => {
+    const sin = Math.sin(pose.heading), cos = Math.cos(pose.heading);
+    return TYRES[type].map(([left, forward]) => objects.heightAt(pose.x + cos * left + sin * forward, pose.z - sin * left + cos * forward));
+  };
+
+  // Rests the vehicle on whatever its tyres are standing on. Returns false when a tyre would
+  // have to climb a kerb-high edge, which is how the sides of a slope keep vehicles on or off.
+  function settleOnGround(vehicle, before) {
+    const heights = tyreHeights(vehicle, vehicle.type), earlier = tyreHeights(before, vehicle.type);
+    const travel = Math.hypot(vehicle.x - before.x, vehicle.z - before.z) + Math.abs(vehicle.heading - before.heading) * 1.6;
+    const wasAstride = Math.max(...earlier) - Math.min(...earlier) > 0.55;
+    if (!wasAstride && heights.some((height, i) => Math.abs(height - earlier[i]) > 0.1 + travel * 0.4)) return false;
+    const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
+    const front = mean(heights.filter((_, i) => TYRES[vehicle.type][i][1] > 0)), back = mean(heights.filter((_, i) => TYRES[vehicle.type][i][1] < 0));
+    const left = mean(heights.filter((_, i) => TYRES[vehicle.type][i][0] >= 0)), right = mean(heights.filter((_, i) => TYRES[vehicle.type][i][0] <= 0));
+    host.setGround({ y: (front + back) / 2, pitch: Math.atan2(front - back, vehicle.type === 'sedan' ? 2.7 : 1.435), roll: Math.atan2(left - right, 1.44) });
+    return true;
   }
 
   // After the vehicle moved; `before` is its pose from the previous frame.
@@ -149,7 +184,17 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     const shadowsMoved = objects.update(clock, dt);
     if (!(dt > 0)) return shadowsMoved;
 
-    const vehicle = host.getVehicle();
+    const bump = (speed) => {
+      if (clock - bumpedAt > 1 && Math.abs(speed) > 0.4) host.onBump();
+      bumpedAt = clock;
+      host.setVehicle(before, -speed * 0.12);
+    };
+    if (lastSeen && Math.hypot(before.x - lastSeen.x, before.z - lastSeen.z) > 4) joinRoute(before);
+    let vehicle = host.getVehicle();
+    if (!settleOnGround(vehicle, before)) {
+      bump(vehicle.speed);
+      vehicle = host.getVehicle();
+    }
     const size = VEHICLE_BOX[vehicle.type];
     const boxAt = (pose) => ({ x: pose.x, z: pose.z, r: pose.heading, ...size });
     const now = boxAt(vehicle), earlier = boxAt(before);
@@ -157,7 +202,7 @@ export function createCourseMode(THREE, mergeGeometries, host) {
       ? boxesOverlap(box, wallBox(item.object))
       : circleHitsBox(item.object.x, item.object.z, 0.1, box));
     for (const item of objects.entries) {
-      if (item.knocked || Math.hypot(item.object.x - now.x, item.object.z - now.z) > 6 + (item.object.len ?? 0) / 2) continue;
+      if (item.knocked || item.object.type in RAMP_TYPES || Math.hypot(item.object.x - now.x, item.object.z - now.z) > 6 + (item.object.len ?? 0) / 2) continue;
       if (item.object.type === 'cone' || item.object.type === 'pole') {
         if (!circleHitsBox(item.object.x, item.object.z, 0.15, now)) continue;
         const sign = Math.sign(vehicle.speed) || 1;
@@ -165,16 +210,15 @@ export function createCourseMode(THREE, mergeGeometries, host) {
         host.onBump();
       } else if (blockedBy(item, now) && !blockedBy(item, earlier)) {
         // Already overlapping before this frame means the vehicle was put there: let it out.
-        if (clock - bumpedAt > 1 && Math.abs(vehicle.speed) > 0.4) host.onBump();
-        bumpedAt = clock;
-        host.setVehicle(before, -vehicle.speed * 0.12);
+        bump(vehicle.speed);
         break;
       }
     }
 
     const { samples } = objects;
+    const { x, z } = host.getVehicle();
+    lastSeen = { x, z };
     if (samples.length > 1) {
-      const { x, z } = host.getVehicle();
       const index = advanceRoute(samples, routeIndex, x, z);
       if (index !== routeIndex) {
         routeIndex = index;

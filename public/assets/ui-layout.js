@@ -1,9 +1,9 @@
 // Shared layout for all three entry points. Existing controls retain their IDs/events.
 export function setupDrivingLayout() {
   const copy = {
-    zh: { setup: '驾驶准备', lead: '选好车辆和地图，就可以出发。', start: '开始驾驶', tuning: '驾驶手感与声音', map: '地图编辑与起点', help: '操作指南', about: '关于与常见问题', data: '详细驾驶数据', reset: '重置车辆', hint: '点击小地图可展开，拖动和滚轮可调整视野。' },
-    en: { setup: 'Ready to drive', lead: 'Choose your vehicle and map, then head out.', start: 'Start driving', tuning: 'Handling & sound', map: 'Map editor & spawn', help: 'How to drive', about: 'About & FAQ', data: 'Driving details', reset: 'Reset vehicle', hint: 'Click the mini map to expand. Drag and scroll to explore.' },
-    ja: { setup: 'ドライブの準備', lead: '車両とマップを選んで、出発しましょう。', start: '運転を始める', tuning: '操作感とサウンド', map: 'マップ編集・開始位置', help: '操作ガイド', about: '概要・よくある質問', data: '走行データ', reset: '車両をリセット', hint: 'ミニマップをクリックで拡大。ドラッグとホイールで表示を調整できます。' },
+    zh: { setup: '驾驶准备', lead: '选好车辆和地图，就可以出发。', start: '开始驾驶', tuning: '驾驶手感与声音', map: '地图编辑与起点', help: '操作指南', about: '关于与常见问题', data: '详细驾驶数据', reset: '重置', hint: '点击小地图可展开，拖动和滚轮可调整视野。' },
+    en: { setup: 'Ready to drive', lead: 'Choose your vehicle and map, then head out.', start: 'Start driving', tuning: 'Handling & sound', map: 'Map editor & spawn', help: 'How to drive', about: 'About & FAQ', data: 'Driving details', reset: 'Reset', hint: 'Click the mini map to expand. Drag and scroll to explore.' },
+    ja: { setup: 'ドライブの準備', lead: '車両とマップを選んで、出発しましょう。', start: '運転を始める', tuning: '操作感とサウンド', map: 'マップ編集・開始位置', help: '操作ガイド', about: '概要・よくある質問', data: '走行データ', reset: 'リセット', hint: 'ミニマップをクリックで拡大。ドラッグとホイールで表示を調整できます。' },
   }[document.documentElement.lang.slice(0, 2)] || null;
   if (!copy) return;
   const panel = document.querySelector('.panel');
@@ -48,8 +48,8 @@ export function setupDrivingLayout() {
   panel.append(scroll, actions);
   const quick = document.getElementById('collapsedQuickActions');
   // Keep the original cycle button available alongside direct view selection.
-  viewButton.className = 'quickViewBtn cycleView'; quick.append(viewButton);
-  const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'quickViewBtn'; reset.textContent = copy.reset;
+  viewButton.className = 'quickViewBtn cycleView'; viewButton.setAttribute('aria-label', viewButton.textContent); quick.append(viewButton);
+  const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'quickViewBtn quickReset'; reset.textContent = copy.reset; reset.setAttribute('aria-label', copy.reset);
   reset.addEventListener('click', () => document.getElementById('resetBtn').click()); quick.append(reset);
   const status = document.querySelector('#hud .status');
   status.children[0].classList.add('speedCard'); status.children[1].classList.add('gearCard');

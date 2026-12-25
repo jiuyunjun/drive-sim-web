@@ -21,7 +21,16 @@ export const SIGN_KINDS = Object.freeze([
 // Point obstacles fall over when touched; walls stop the vehicle.
 export const POINT_TYPES = Object.freeze(['cone', 'pole']);
 export const WALL_TYPES = Object.freeze({ fence: { depth: 0.4 }, block: { depth: 0.6 } });
-export const OBJECT_TYPES = Object.freeze(['sign', 'signal', ...POINT_TYPES, ...Object.keys(WALL_TYPES)]);
+// Things to drive over. The course stays a flat drawing; these add a height to part of it.
+// `run` is how much of each end is taken up by the climb.
+export const RAMP_TYPES = Object.freeze({
+  bridge: { len: 15, minLen: 5, maxLen: 30 }, // 一本橋: 30 cm wide, 5 cm high, as in the test
+  slope: { len: 36, minLen: 12, maxLen: 80, width: 7, height: 1.5 },
+});
+const BRIDGE = Object.freeze({ width: 0.3, height: 0.05, run: 0.6 });
+const SLOPE_TOP_SHARE = 0.17;
+const MAX_GRADE = 0.18;
+export const OBJECT_TYPES = Object.freeze(['sign', 'signal', ...POINT_TYPES, ...Object.keys(WALL_TYPES), ...Object.keys(RAMP_TYPES)]);
 
 export const SIGNAL_DEFAULTS = Object.freeze({ green: 12, yellow: 3, red: 12, offset: 0 });
 // Stop line painted beside a stop sign or signal: metres to the right of the post.
@@ -66,6 +75,16 @@ export function sanitizeCourse(input) {
       object.offset = seconds('offset', 0, 190);
     }
     if (Object.hasOwn(WALL_TYPES, raw.type)) object.len = round(clamp(isNumber(raw.len) ? raw.len : 2, 1, 80));
+    if (Object.hasOwn(RAMP_TYPES, raw.type)) {
+      const { len, minLen, maxLen, width, height } = RAMP_TYPES[raw.type];
+      object.len = round(clamp(isNumber(raw.len) ? raw.len : len, minLen, maxLen));
+      if (raw.type === 'slope') {
+        object.width = round(clamp(isNumber(raw.width) ? raw.width : width, 3, 12));
+        // A short slope cannot be a high one: nothing steeper than a car could climb.
+        const highest = object.len * (1 - SLOPE_TOP_SHARE) / 2 * MAX_GRADE;
+        object.height = Math.floor(clamp(isNumber(raw.height) ? raw.height : height, 0.3, Math.min(3, highest)) * 100) / 100;
+      }
+    }
     objects.push(object);
   }
   const course = { v: COURSE_VERSION, mapId: input.mapId.slice(0, 80), mapWidth, route, objects };
@@ -91,14 +110,19 @@ export function scaleCourse(course, mapWidth) {
     ...course,
     mapWidth,
     route: course.route.map(([x, z]) => [x * k, z * k]),
-    objects: course.objects.map((o) => ({ ...o, x: o.x * k, z: o.z * k, ...(o.len ? { len: o.len * k } : {}) })),
+    objects: course.objects.map((o) => ({
+      ...o, x: o.x * k, z: o.z * k,
+      // The narrow bridge has a standard size; everything else covers the same part of the map.
+      ...(o.len && o.type !== 'bridge' ? { len: o.len * k } : {}),
+      ...(o.width ? { width: o.width * k } : {}),
+    })),
   };
 }
 
 // What changed between two versions, for the edit history. Counts are per object type.
 export function diffCourses(before, after) {
   const next = scaleCourse(after, before.mapWidth);
-  const isSame = (a, b) => ['kind', 'green', 'yellow', 'red', 'offset'].every((key) => a[key] === b[key])
+  const isSame = (a, b) => ['kind', 'green', 'yellow', 'red', 'offset', 'height'].every((key) => a[key] === b[key])
     && Math.hypot(a.x - b.x, a.z - b.z) < 0.05 && Math.abs(a.r - b.r) < 0.02 && Math.abs((a.len ?? 0) - (b.len ?? 0)) < 0.05;
   const left = before.objects.slice();
   const take = (object, matches) => {
@@ -238,6 +262,48 @@ export function boxesOverlap(a, b) {
   return [aF, aR, bF, bR].every((axis) => (
     Math.abs(dx * axis[0] + dz * axis[1]) < reach(a, aF, aR, axis) + reach(b, bF, bR, axis)
   ));
+}
+
+/* ---------- Bridges and slopes ---------- */
+
+export function rampSize(object) {
+  if (object.type === 'bridge') return { ...BRIDGE, len: object.len };
+  return { width: object.width, height: object.height, len: object.len, run: object.len * (1 - SLOPE_TOP_SHARE) / 2 };
+}
+
+// Height share at distance `t` (0..1) up the climb: a straight grade eased in and out.
+function climb(t) {
+  const ease = 0.18, grade = 1 / (1 - ease);
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  if (t < ease) return grade * t * t / (2 * ease);
+  if (t > 1 - ease) return 1 - grade * (1 - t) ** 2 / (2 * ease);
+  return grade * (t - ease / 2);
+}
+
+// `along` is measured from the middle, in the object's own heading.
+export function rampProfile(object, along) {
+  const { len, run, height } = rampSize(object);
+  return height * climb((len / 2 - Math.abs(along)) / run);
+}
+
+export function groundHeight(ramps, x, z) {
+  let height = 0;
+  for (const ramp of ramps) {
+    const { along, right } = toLocal(x, z, ramp);
+    if (Math.abs(right) <= rampSize(ramp).width / 2 && Math.abs(along) < ramp.len / 2) height = Math.max(height, rampProfile(ramp, along));
+  }
+  return height;
+}
+
+// Closest point of a sampled route, for joining it part-way.
+export function nearestSample(samples, x, z) {
+  let best = Infinity, index = -1;
+  samples.forEach((p, i) => {
+    const distance = Math.hypot(p.x - x, p.z - z);
+    if (distance < best) { best = distance; index = i; }
+  });
+  return { index, distance: best };
 }
 
 // A wall runs along the right-hand axis of its heading, centred on x, z.

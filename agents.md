@@ -60,6 +60,8 @@ http://localhost:8000/
 - `public/assets/course-*.js`、`community.js`、`course.css`：路线编辑、路线驾驶、社区路线与修改链、考后吐槽；不评价驾驶水平（产品决定）；数据格式和校验集中在 `course-data.js`，修改上限时要同步 `firestore.rules`
 - `public/{zh,en,ja}/courses/`、`public/sitemap.xml`：由 `scripts/build-course-pages.mjs` 生成，不要手改；新增地图或改名后重新运行
 - `public/assets/maps/tiles/`：由 `scripts/generate-map-tiles.py` 从原图切出，新增地图后运行
+- `public/assets/corolla-body.js`：轿车外壳由连续曲面函数切片生成，相邻部件共用边界；改线条请改曲面函数，不要单独挪部件
+- 坡道和一本桥只是给物件加高度函数（`course-data.js` 的 `groundHeight`），路线数据仍是平面坐标
 - `public/sw.js`：新增或删除 `assets/` 下的脚本、样式时，同步更新缓存清单并递增版本号
 - `public/assets/maps/`：内置地图资源与同名 JSON 配置
 - `start.bat`：本地启动辅助脚本

@@ -98,7 +98,7 @@ const SHADOW_HALF_EXTENT = { vehicle: 10, course: 20 };
 updateSunShadowBounds();
 
 // The cabin shuts out most of the sky; without this the dashboard glows.
-const ENVIRONMENT_INTENSITY = Object.freeze({ exterior: 0.45, cockpit: 0.18 });
+const ENVIRONMENT_INTENSITY = Object.freeze({ exterior: 0.45, cockpit: 0.24 });
 const sky = createSky(THREE, { sunDirection: SUN_OFFSET, lowDetail: isTouchPerf });
 scene.add(sky.mesh);
 const scenery = createScenery(THREE, mergeGeometries, {
@@ -728,6 +728,8 @@ function createDefaultGround() {
 
 /* ── 从 car-model.js 导入车模 ── */
 const { group: car, parts: carParts } = buildCar(THREE, undefined, Reflector);
+// Heading first, then the slope of the ground in the vehicle's own frame.
+car.rotation.order = 'YXZ';
 scene.add(car);
 {
   const size = new THREE.Vector3();
@@ -735,9 +737,6 @@ scene.add(car);
   car.traverse((o) => {
     // Bolts, drill holes and trim this small never register in the shadow map.
     if (o.isMesh && o.castShadow && new THREE.Box3().setFromObject(o).getSize(size).length() < 0.06) o.castShadow = false;
-    // Each point light joins every lit shader, including the full-screen ground.
-    // The emissive lamp meshes carry the look; the objects stay so state updates still apply.
-    if (isTouchPerf && o.isPointLight) queueMicrotask(() => o.removeFromParent());
     if (isTouchPerf && o.isReflector) o.getRenderTarget().setSize(256, 256);
   });
   // Runs after the caster pass above, so shadow flags are final when meshes are bucketed.
@@ -805,7 +804,6 @@ const {
 /* ── 灯光运行时控制函数 ── */
 function setSignalLampState(lamp, isActive) {
   lamp.mesh.material.emissiveIntensity = isActive ? 2.2 : 0.02;
-  lamp.mesh.scale.setScalar(isActive ? 1.06 : 1);
   lamp.light.intensity = isActive ? 1.4 : 0;
 }
 
@@ -838,7 +836,6 @@ function updateBrakeLights(isActive) {
   sedanBrakeLamps.forEach((lamp) => {
     const on = !isBike && isActive;
     lamp.mesh.material.emissiveIntensity = on ? 2.4 : 0.04;
-    lamp.mesh.scale.setScalar(on ? 1.04 : 1);
     lamp.light.intensity = on ? 1.6 : 0;
   });
 
@@ -1461,6 +1458,9 @@ const state = {
   brakeInput: 0,
   bodyRoll: 0,
   bodyPitch: 0,
+  // What the tyres stand on, eased so that crossing onto a ramp is not a jolt.
+  ground: { y: 0, pitch: 0, roll: 0 },
+  groundTarget: { y: 0, pitch: 0, roll: 0 },
 };
 
 function setUiCollapsed(collapsed) {
@@ -1523,30 +1523,16 @@ function getViewAxesWithOffset(offset) {
 }
 
 function getViewPose(view) {
-  const { forward, right } = getVehicleAxes();
-
   if (view === 'cockpit') {
-    const { viewForward, viewRight } = getViewAxesWithOffset(state.cockpitLookOffset);
-    if (state.vehicleType === 'motorcycle') {
-      const position = car.position.clone()
-        .add(new THREE.Vector3(0, 1.42, 0))
-        .add(forward.clone().multiplyScalar(-0.08));
-      const lookTarget = position.clone()
-        .add(viewForward.clone().multiplyScalar(30))
-        .add(viewRight.clone().multiplyScalar(0.04))
-        .add(new THREE.Vector3(0, -1.3, 0));
-      return { position, lookTarget };
-    }
-    // Seated eye point behind the wheel; leave the cluster and road in view.
-    const position = car.position.clone()
-      .add(new THREE.Vector3(0, 1.245, 0))
-      .add(forward.clone().multiplyScalar(-0.38))
-      .add(right.clone().multiplyScalar(-0.36));
-    const lookTarget = position.clone()
-      .add(viewForward.clone().multiplyScalar(28))
-      .add(viewRight.clone().multiplyScalar(-0.04))
-      .add(new THREE.Vector3(0, -1.1, 0));
-    return { position, lookTarget };
+    const isBike = state.vehicleType === 'motorcycle';
+    const yaw = state.cockpitLookOffset;
+    // In the vehicle's own frame, so the eye tilts with the cabin on a slope. For the car
+    // it is a seated point behind the wheel, with the cluster and the road in view.
+    const eye = isBike ? new THREE.Vector3(0, 1.42, -0.08) : new THREE.Vector3(-0.36, 1.245, -0.38);
+    const gaze = isBike ? new THREE.Vector3(0.04, -1.3, 30) : new THREE.Vector3(-0.04, -1.1, 28);
+    gaze.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).applyQuaternion(car.quaternion);
+    const position = car.position.clone().add(eye.applyQuaternion(car.quaternion));
+    return { position, lookTarget: position.clone().add(gaze) };
   }
 
   const { viewForward } = getViewAxesWithOffset(state.followLookOffset);
@@ -1705,7 +1691,7 @@ function setView(nextView) {
   state.view = nextView;
   document.body.dataset.view = nextView;
   updateEnvironmentIntensity();
-  camera.userData.carMirrorInterval = nextView === 'cockpit' ? (isTouchPerf ? 33 : 0) : 250;
+  camera.userData.carMirrorInterval = nextView === 'cockpit' ? 30 : 250;
   document.body.classList.toggle('sedan-cockpit', nextView === 'cockpit' && state.vehicleType === 'sedan');
   document.body.classList.toggle('bike-cockpit', nextView === 'cockpit' && state.vehicleType === 'motorcycle');
   const isOrbit = nextView === 'orbit';
@@ -2080,9 +2066,13 @@ function updateCar(dt) {
     // zero, so lifting off slows the vehicle straight away.
     const pedal = Math.min(1, Math.max(state.throttleInput, state.reverseInput));
     const v = Math.abs(state.speed);
-    const coastDecel = (dynamics.coastDecel + 0.05 * v) * (1 - pedal) * (1 - pedal) * dt;
+    // On a slope engine drag must not hold the vehicle: that is the driver's job.
+    const drag = Math.abs(state.ground.pitch) > 0.02 ? 0.3 : 1;
+    const coastDecel = (dynamics.coastDecel + 0.05 * v) * drag * (1 - pedal) * (1 - pedal) * dt;
     if (v <= coastDecel) state.speed = 0;
     else state.speed -= Math.sign(state.speed) * coastDecel;
+    // Before the brakes, which are stronger and can therefore hold it still.
+    state.speed -= 9.8 * Math.sin(state.ground.pitch) * dt;
   }
 
   // 踩油时也有持续空气阻力，让极速感觉是"推不动了"而非撞到硬限速
@@ -2105,7 +2095,9 @@ function updateCar(dt) {
   }
 
   updateBrakeLights(state.brakeInput > 0.05);
-  updateReverseLights(state.reverseInput > 0.05 || state.speed < -0.2);
+  // Rolling back on a slope is not reversing.
+  const isRollingBack = Math.abs(state.ground.pitch) > 0.02 && state.reverseInput < 0.05;
+  updateReverseLights(state.reverseInput > 0.05 || (state.speed < -0.2 && !isRollingBack));
 
   setText(maxSpeedValueEl, `${state.maxSpeed} m/s`);
   state.speed = THREE.MathUtils.clamp(state.speed, -Math.max(MIN_DRIVE_SPEED * reverseFactor, state.maxSpeed * 0.45), state.maxSpeed);
@@ -2246,8 +2238,9 @@ function updateCar(dt) {
   }
 
   setText(speedEl, (Math.abs(state.speed) * 3.6).toFixed(1));
-  setText(gearEl, state.speed > 0.2 ? `D${state.virtualGearIndex + 1}` : state.speed < -0.2 ? 'R' : 'N');
+  setText(gearEl, state.speed > 0.2 ? `D${state.virtualGearIndex + 1}` : state.speed < -0.2 && !isRollingBack ? 'R' : 'N');
   if (state.vehicleType === 'sedan') carParts.updateCockpit(state.speed, state.virtualRpm, gearEl.textContent, state.signalBlinkVisible ? state.turnSignal : 'off');
+  if (state.vehicleType === 'motorcycle' && state.view !== 'cockpit') carParts.updateRider();
   if (state.vehicleType === 'motorcycle') carParts.updateBikeCockpit(state.speed, state.virtualRpm);
   setText(positionEl, `${car.position.x.toFixed(1)}, ${car.position.z.toFixed(1)}`);
   setText(headingEl, formatHeadingValue(state.heading));
@@ -2285,7 +2278,18 @@ function updateSpeedEffects() {
   if (speedBlurEl) speedBlurEl.style.opacity = (t * 0.92).toFixed(3);
 }
 
+// Course mode says what is under the tyres; this puts the vehicle on it.
+function applyGround(dt) {
+  const { ground, groundTarget } = state;
+  for (const key of ['y', 'pitch', 'roll']) ground[key] = settle(THREE.MathUtils.damp(ground[key], groundTarget[key], 22, dt), groundTarget[key]);
+  car.position.y = ground.y;
+  car.rotation.x = -ground.pitch;
+  car.rotation.z = ground.roll;
+}
+
 function updateCamera(dt) {
+  camera.up.set(0, 1, 0);
+  if (state.view === 'cockpit') camera.up.applyQuaternion(car.quaternion);
   if (!state.lookDragActive || state.view !== 'follow') {
     state.followLookOffset = THREE.MathUtils.damp(state.followLookOffset, 0, 6.5, dt);
     state.followLookPitch = THREE.MathUtils.damp(state.followLookPitch, 0, 6.5, dt);
@@ -3087,12 +3091,13 @@ courseMode = createCourseMode(THREE, mergeGeometries, {
   setMapWidth: updateMapWidth,
   getVehicle: () => ({ x: car.position.x, z: car.position.z, heading: state.heading, speed: state.speed, type: state.vehicleType }),
   setVehicle(pose, speed) {
-    car.position.set(pose.x, 0, pose.z);
+    car.position.set(pose.x, car.position.y, pose.z);
     state.heading = pose.heading;
     car.rotation.y = pose.heading;
     state.speed = speed;
     state.throttleInput = 0;
   },
+  setGround(ground) { Object.assign(state.groundTarget, ground); },
   setStartPose(pose) {
     state.courseStartPose = pose;
     updateSunShadowBounds();
@@ -3161,7 +3166,7 @@ async function initializeMaps() {
 const shadowPose = { x: NaN, z: NaN, heading: NaN, steer: NaN, lean: NaN, mode: '' };
 function shadowCastersMoved() {
   const mode = state.vehicleType + state.view;
-  const lean = motorcycleRoot.rotation.z + state.bodyRoll * 7 + state.bodyPitch * 13;
+  const lean = motorcycleRoot.rotation.z + state.bodyRoll * 7 + state.bodyPitch * 13 + state.ground.y * 3 + state.ground.pitch * 17;
   if (
     !shadowMapDirty
     && shadowPose.x === car.position.x && shadowPose.z === car.position.z
@@ -3206,6 +3211,7 @@ function animate() {
   const poseBefore = { x: car.position.x, z: car.position.z, heading: state.heading };
   updateCar(dt);
   if (courseMode.step(dt, poseBefore)) shadowMapDirty = true;
+  applyGround(dt);
   updateTurnSignal(dt);
   updateEngineAudio();
   if (!paused && isTouchPerf && document.hasFocus()) haptics.road(state.speed);
