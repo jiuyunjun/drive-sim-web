@@ -64,7 +64,7 @@ service cloud.firestore {
           && isText(d.author, 0, 20)
           && isText(d.message, 0, 200)
           && isText(d.mapId, 1, 80)
-          && isText(d.data, 2, 20000)
+          && isText(d.data, 2, 24000)
           && isFresh(d);
       }
 

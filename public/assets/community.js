@@ -1,6 +1,6 @@
 // Everything people share: courses with their edit history, and notes from real test days.
 // Dialogs only; storage lives in course-service.js, which is loaded on first use.
-import { COURSE_LIMITS, RAMP_TYPES, WALL_TYPES, diffCourses, sampleRoute } from './course-data.js';
+import { ACTOR_TYPES, COURSE_LIMITS, RAMP_TYPES, WALL_TYPES, diffCourses, sampleRoute } from './course-data.js';
 import { createMapPicker } from './map-picker.js';
 import { getCurrentLocale, t } from './i18n.js';
 
@@ -170,9 +170,9 @@ export function createCommunity(host) {
       course.objects.forEach((o) => {
         const [x, y] = at(o.x, o.z);
         ctx.beginPath();
-        if (o.type in WALL_TYPES || o.type in RAMP_TYPES) {
-          // Walls stand across their heading, ramps lie along it.
-          const angle = o.type in WALL_TYPES ? o.r : o.r + Math.PI / 2;
+        if (o.type in WALL_TYPES || o.type in RAMP_TYPES || o.type in ACTOR_TYPES) {
+          // Walls and tracks run across their heading, ramps and walkers along it.
+          const angle = o.type in WALL_TYPES || o.type === 'railway' ? o.r : o.r + Math.PI / 2;
           const dx = Math.cos(angle) * o.len / 2 * k, dy = Math.sin(angle) * o.len / 2 * k;
           ctx.moveTo(x - dx, y + dy);
           ctx.lineTo(x + dx, y - dy);

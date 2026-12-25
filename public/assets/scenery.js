@@ -1,5 +1,6 @@
-// Everything around and on top of the flat course image: grass, trees and a guard rail
+// Everything around and on top of the flat course image: the neighbourhood and a guard rail
 // beyond its edges, and close-up asphalt grain the photo itself cannot resolve.
+import { STREET_SHADER, createTown } from './town.js';
 
 // Small deterministic generator, so a map always gets the same surroundings.
 function createRandom(seed) {
@@ -81,23 +82,24 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
 
   /* ---------- Surroundings ---------- */
 
-  const grassMaterial = new THREE.MeshLambertMaterial({ color: 0x6d7a58 });
-  grassMaterial.onBeforeCompile = (shader) => {
+  const uHalf = { value: new THREE.Vector2(40, 22) };
+  const groundMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  groundMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.uGrain = { value: grain };
+    shader.uniforms.uHalf = uHalf;
     shader.vertexShader = `varying vec2 vMetres;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMetres = position.xz;');
-    shader.fragmentShader = `varying vec2 vMetres;\nuniform sampler2D uGrain;\n${shader.fragmentShader}`
+    shader.fragmentShader = `varying vec2 vMetres;\nuniform sampler2D uGrain;\n${STREET_SHADER}\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-  float blades = texture2D(uGrain, vMetres * 0.55).r - 0.5;
-  float patches = texture2D(uGrain, vMetres * 0.017).r + texture2D(uGrain, vMetres.yx * 0.0061).r - 1.0;
-  diffuseColor.rgb *= 1.0 + blades * 1.1 + patches * 0.7;
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.28, 1.08, 0.86), clamp(patches * 1.6, 0.0, 0.6));`);
+  float fineGrain = texture2D(uGrain, vMetres * 0.38).r - 0.5;
+  float patches = texture2D(uGrain, vMetres * 0.031).r - 0.5;
+  diffuseColor.rgb = townGround(vMetres, fineGrain, patches);`);
   };
   // Four strips framing the map rather than one plane under it: nothing overlaps, so
   // nothing can z-fight at a distance.
-  const grass = new THREE.Mesh(new THREE.BufferGeometry(), grassMaterial);
-  grass.receiveShadow = true;
-  group.add(grass);
+  const surround = new THREE.Mesh(new THREE.BufferGeometry(), groundMaterial);
+  surround.receiveShadow = true;
+  group.add(surround);
 
   const treeGeometry = (() => {
     const tint = (geometry, bottom, top) => {
@@ -130,7 +132,7 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
     const trunk = tint(new THREE.CylinderGeometry(0.11, 0.18, 2.4, 7).toNonIndexed().translate(0, 1.2, 0), '#4d4034', '#5d4e40');
     return mergeGeometries([trunk, crown(1.55, 0, 3.5, 0), crown(1.1, 0.95, 2.95, 0.35), crown(1.05, -0.8, 3.05, -0.5)]);
   })();
-  const maxTrees = lowDetail ? 90 : 320;
+  const maxTrees = lowDetail ? 40 : 130;
   const treeMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   treeMaterial.onBeforeCompile = (shader) => {
     shader.uniforms.uGrain = { value: grain };
@@ -144,6 +146,9 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
   const trees = new THREE.InstancedMesh(treeGeometry, treeMaterial, maxTrees);
   trees.frustumCulled = false;
   group.add(trees);
+
+  const town = createTown(THREE, mergeGeometries, { random: createRandom, lowDetail });
+  group.add(town.group);
 
   const railMaterial = new THREE.MeshLambertMaterial({ color: 0xdfe5e8 });
   const rails = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.3, 0.06), railMaterial, 4);
@@ -159,7 +164,9 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
     const key = `${width.toFixed(2)}x${height.toFixed(2)}`;
     if (key === laidOut) return;
     laidOut = key;
-    const w = width / 2, h = height / 2, reach = 420;
+    const w = width / 2, h = height / 2, reach = 900;
+    uHalf.value.set(w, h);
+    town.layout(width, height);
 
     const strips = [
       [-w - reach, -h - reach, w + reach, -h], [-w - reach, h, w + reach, h + reach],
@@ -170,18 +177,19 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
       position.push(x0, 0, z0, x1, 0, z0, x0, 0, z1, x1, 0, z1);
       index.push(...[0, 2, 1, 1, 2, 3].map((n) => n + i * 4));
     });
-    grass.geometry.dispose();
-    grass.geometry = new THREE.BufferGeometry();
-    grass.geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    grass.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(strips.flatMap(() => [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
-    grass.geometry.setIndex(index);
+    surround.geometry.dispose();
+    surround.geometry = new THREE.BufferGeometry();
+    surround.geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    surround.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(strips.flatMap(() => [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+    surround.geometry.setIndex(index);
 
     const random = createRandom(Math.round(width * 13 + height * 7));
     const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     const place = new THREE.Vector3(), scale = new THREE.Vector3(), color = new THREE.Color();
     for (let i = 0; i < maxTrees; i += 1) {
-      // Even along the perimeter, denser near the edge than far from it.
-      const out = 13 + random() ** 1.6 * 80;
+      // Garden trees: behind the houses that face the site, where two rows back on to
+      // each other.
+      const out = 5.2 + 34 * (Math.floor(random() ** 2 * 3) + 0.5) + (random() - 0.5) * 1.6;
       let along = random() * 4 * (w + h);
       if (along < 4 * w) {
         const north = along < 2 * w;
@@ -193,7 +201,7 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
         place.set((w + out) * (west ? -1 : 1), 0, (along % (2 * h)) - h);
         place.z *= 1 + out / h;
       }
-      const size = 0.85 + random() * 1.15;
+      const size = 0.55 + random() * 0.55;
       scale.set(size, size * (0.85 + random() * 0.4), size);
       matrix.compose(place, turn.setFromAxisAngle(up, random() * Math.PI * 2), scale);
       trees.setMatrixAt(i, matrix);
@@ -224,9 +232,11 @@ export function createScenery(THREE, mergeGeometries, { lowDetail = false, aniso
     group,
     enhanceGround,
     layout,
-    // The low tier keeps the grass and rail but thins out the trees.
+      // The low tier thins out the trees.
     setQuality(quality) { trees.count = quality === 'low' ? Math.round(maxTrees * 0.35) : maxTrees; },
-    // Tree tops would only cover the overview.
-    setOverview(isOverview) { trees.visible = !isOverview; },
+    // Roofs and tree tops would only cover the overview.
+    setOverview(isOverview) { trees.visible = town.group.visible = !isOverview; },
+    setNight: town.setNight,
+    update: town.update,
   };
 }

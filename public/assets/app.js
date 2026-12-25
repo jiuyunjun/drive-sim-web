@@ -49,7 +49,7 @@ scene.fog = new THREE.Fog(SKY_HORIZON_COLOR, 90, 220);
 
 const DEFAULT_CAMERA_FOV = 60;
 const COCKPIT_CAMERA_FOV = 70;
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 1000);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 1600);
 camera.position.set(0, 18, 20);
 const miniMapCamera = new THREE.OrthographicCamera(-24, 24, 24, -24, 0.1, 300);
 miniMapCamera.up.set(0, 0, -1);
@@ -72,7 +72,13 @@ const mirrorCameras = {
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enabled = false;
 controls.enableDamping = true;
-controls.dampingFactor = 0.08;
+controls.dampingFactor = 0.12;
+controls.zoomToCursor = true;
+controls.rotateSpeed = 0.7;
+controls.minDistance = 3;
+controls.maxDistance = 420;
+// Never below the road, where there is nothing to see.
+controls.maxPolarAngle = Math.PI / 2 - 0.03;
 controls.target.set(0, 0, 0);
 controls.update();
 
@@ -1464,6 +1470,9 @@ const state = {
   // What the tyres stand on, eased so that crossing onto a ramp is not a jolt.
   ground: { y: 0, pitch: 0, roll: 0 },
   groundTarget: { y: 0, pitch: 0, roll: 0 },
+  // Height of what the vehicle is under, and how far that presses the chase camera down.
+  ceiling: Infinity,
+  cameraDrop: 0,
 };
 
 function setUiCollapsed(collapsed) {
@@ -1541,7 +1550,7 @@ function getViewPose(view) {
   const { viewForward } = getViewAxesWithOffset(state.followLookOffset);
   const followDistance = state.vehicleType === 'motorcycle' ? 7.2 : 9;
   const followBaseHeight = state.vehicleType === 'motorcycle' ? 4.6 : 5.5;
-  const followHeight = followBaseHeight + Math.sin(state.followLookPitch) * followDistance * 0.72;
+  const followHeight = Math.max(1.2, followBaseHeight + Math.sin(state.followLookPitch) * followDistance * 0.72 - state.cameraDrop);
   const horizontalDistance = Math.cos(state.followLookPitch) * followDistance;
   const position = car.position.clone()
     .add(new THREE.Vector3(0, followHeight, 0))
@@ -1727,12 +1736,19 @@ function setView(nextView) {
 
   if (isOrbit) {
     setCockpitBodyVisibility(true);
-    camera.position.set(car.position.x + 20, 22, car.position.z + 20);
+    // Start behind and above the vehicle, looking the way it is going.
+    const { forward, right } = getVehicleAxes();
+    camera.position.copy(car.position).addScaledVector(forward, -15).addScaledVector(right, 7);
+    camera.position.y += 11;
+    camera.up.set(0, 1, 0);
+    freeView.lastCar = null;
+    freeView.isRecentring = false;
     controls.target.copy(car.position).add(new THREE.Vector3(0, state.vehicleType === 'motorcycle' ? 1.0 : 1.2, 0));
     controls.update();
     return;
   }
 
+  setFogForDistance(0);
   setCockpitBodyVisibility(nextView !== 'cockpit');
 
   const pose = getViewPose(nextView);
@@ -1852,10 +1868,6 @@ function teleportCarTo(x, z) {
   updateReverseLights(false);
   updateMobileThrottleLeverUi();
 
-  if (controls.enabled) {
-    controls.target.copy(car.position).add(new THREE.Vector3(0, state.vehicleType === 'motorcycle' ? 1.0 : 1.2, 0));
-    controls.update();
-  }
 
   if (state.view !== 'orbit') {
     const pose = getViewPose(state.view);
@@ -1911,10 +1923,6 @@ function resetCar() {
   updateAccelCurveMarker(0);
   updateMobileThrottleLeverUi();
 
-  if (controls.enabled) {
-    controls.target.copy(car.position).add(new THREE.Vector3(0, state.vehicleType === 'motorcycle' ? 1.0 : 1.2, 0));
-    controls.update();
-  }
 
   if (state.view !== 'orbit') {
     const pose = getViewPose(state.view);
@@ -2296,6 +2304,29 @@ function applyGround(dt) {
   car.rotation.z = ground.roll;
 }
 
+const freeView = { lastCar: null, isRecentring: false };
+const BASE_FOG = { near: scene.fog.near, far: scene.fog.far };
+
+// The haze that hides the edge of the world would also hide the course from far above.
+function setFogForDistance(distance) {
+  const k = Math.max(1, distance / 75);
+  scene.fog.near = BASE_FOG.near * k;
+  scene.fog.far = BASE_FOG.far * k;
+}
+
+function keepInSight() {
+  const limitX = groundSize.width / 2 + 40, limitZ = groundSize.height / 2 + 40;
+  const x = THREE.MathUtils.clamp(controls.target.x, -limitX, limitX), z = THREE.MathUtils.clamp(controls.target.z, -limitZ, limitZ);
+  const y = THREE.MathUtils.clamp(controls.target.y, 0, 12);
+  camera.position.add(new THREE.Vector3(x, y, z).sub(controls.target));
+  controls.target.set(x, y, z);
+  camera.position.y = Math.max(camera.position.y, 0.6);
+  setFogForDistance(camera.position.distanceTo(controls.target));
+}
+
+renderer.domElement.addEventListener('dblclick', () => { if (state.view === 'orbit') freeView.isRecentring = true; });
+controls.addEventListener('start', () => { freeView.isRecentring = false; });
+
 function updateCamera(dt) {
   camera.up.set(0, 1, 0);
   if (state.view === 'cockpit') camera.up.applyQuaternion(car.quaternion);
@@ -2308,15 +2339,26 @@ function updateCamera(dt) {
   }
 
   if (state.view === 'orbit') {
-    const orbitTarget = car.position.clone().add(new THREE.Vector3(0, state.vehicleType === 'motorcycle' ? 1.0 : 1.2, 0));
-    if (performance.now() < state.mapResizeSnapUntil) {
-      controls.target.copy(orbitTarget);
-    } else {
-      controls.target.lerp(orbitTarget, 1 - Math.pow(0.01, dt));
+    // Ride along with the vehicle: shifting camera and target together keeps the angle,
+    // the distance and any panning the user has chosen.
+    const { x, y, z } = car.position, last = freeView.lastCar;
+    const shift = last ? new THREE.Vector3(x - last.x, y - last.y, z - last.z) : new THREE.Vector3();
+    freeView.lastCar = { x, y, z };
+    if (freeView.isRecentring) {
+      // Double click: glide back to the vehicle.
+      const home = new THREE.Vector3(x, y + 1.2, z).sub(controls.target);
+      if (home.length() < 0.05) freeView.isRecentring = false;
+      shift.copy(home.multiplyScalar(1 - Math.exp(-9 * dt)));
     }
+    camera.position.add(shift);
+    controls.target.add(shift);
     controls.update();
+    keepInSight();
     return;
   }
+
+  const room = state.ceiling - state.ground.y - 0.6;
+  state.cameraDrop = THREE.MathUtils.damp(state.cameraDrop, Math.max(0, (state.vehicleType === 'motorcycle' ? 4.6 : 5.5) - room), 5, dt);
 
   // Widen FOV with absolute speed (follow and cockpit views only)
   const baseFov = state.view === 'cockpit' ? getCockpitFov() : DEFAULT_CAMERA_FOV;
@@ -2432,6 +2474,16 @@ function renderMiniMap() {
 
   updateMiniMapCamera();
   renderOverview(() => renderInset(miniMapEl, scene, miniMapCamera));
+}
+
+// The enlarged map covers the whole window, so it is drawn straight to the main canvas
+// behind it. That saves both the hidden 3D view and copying a full-screen picture.
+function renderExpandedMap() {
+  updateMiniMapCamera();
+  const { left, bottom, width, height } = miniMapEl.getBoundingClientRect();
+  renderer.setScissorTest(false);
+  renderer.setViewport(left, window.innerHeight - bottom, width, height);
+  renderOverview(() => renderer.render(scene, miniMapCamera));
 }
 
 function handleMiniMapClick(event) {
@@ -2821,7 +2873,21 @@ function updateGroundTiles() {
     return;
   }
   // Look a little way ahead, where the road is seen at its sharpest.
-  const ahead = state.view === 'orbit' ? 0 : 18;
+  if (state.miniMapExpanded) {
+    const { centerX, centerZ, halfWidth, halfHeight } = miniMapViewport;
+    const pixelsPerMetre = miniMapEl.clientWidth / (halfWidth * 2);
+    const isOverviewEnough = pixelsPerMetre * renderer.getPixelRatio() < activeGroundTexture?.image?.width / groundSize.width * 1.1;
+    groundTiles.update(centerX, centerZ, isOverviewEnough ? 0 : Math.hypot(halfWidth, halfHeight), limit);
+    return;
+  }
+  const isFree = state.view === 'orbit';
+  if (isFree) {
+    // Detail where the camera is looking, over a wider area the farther away it is.
+    const distance = camera.position.distanceTo(controls.target);
+    groundTiles.update(controls.target.x, controls.target.z, Math.min(isTouchPerf ? 70 : 160, 40 + distance), limit);
+    return;
+  }
+  const ahead = 18;
   groundTiles.update(
     car.position.x + Math.sin(state.heading) * ahead,
     car.position.z + Math.cos(state.heading) * ahead,
@@ -3010,6 +3076,7 @@ function applyTimeOfDay() {
   sun.color.set(preset.sunColor);
   sun.intensity = preset.sunIntensity;
   setAmbient(preset);
+  scenery.setNight(state.timeOfDay === 'night');
   scene.fog.color.set(preset.sky.horizon);
   scene.background.set(preset.sky.horizon);
   sky.setPreset(preset);
@@ -3112,6 +3179,8 @@ courseMode = createCourseMode(THREE, mergeGeometries, {
     state.throttleInput = 0;
   },
   setGround(ground) { Object.assign(state.groundTarget, ground); },
+  setCeiling(height) { state.ceiling = height; },
+  onBell: (isHigh, loudness) => drivingAudio.bell(isHigh, loudness),
   setStartPose(pose) {
     state.courseStartPose = pose;
     updateSunShadowBounds();
@@ -3204,7 +3273,8 @@ function animate() {
   if (document.hidden) return;
   const now = performance.now();
   const paused = isTouchPerf && !courseMode.editor.isOpen && (!state.uiCollapsed || state.miniMapExpanded || document.body.classList.contains('mobile-portrait'));
-  if (paused && now - lastPausedRender < 100) return;
+  // Dragging the big map has to keep up with the finger even though driving is paused.
+  if (paused && !state.miniMapExpanded && now - lastPausedRender < 100) return;
   lastPausedRender = now;
   if (state.renderQuality === 'auto' && !paused && adaptiveScaler.sample(now - lastFrameAt) !== null) {
     applyQualitySettings();
@@ -3232,11 +3302,16 @@ function animate() {
   updateSpeedEffects();
   updateCamera(dt);
   sky.setTime(now / 1000);
+  scenery.update(camera.position.x, camera.position.z, scene.fog.far);
 
   sun.position.copy(car.position).add(SUN_OFFSET);
   sun.target.position.copy(car.position);
   // The light follows the car, so its map and transform must advance together.
   if (shadowCastersMoved()) renderer.shadowMap.needsUpdate = true;
+  if (state.miniMapExpanded) {
+    renderExpandedMap();
+    return;
+  }
   renderRearViewMirrors();
   renderMiniMap();
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);

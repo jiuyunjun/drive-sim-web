@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  COURSE_LIMITS, advanceRoute, boxesOverlap, circleHitsBox, diffCourses, emptyCourse, groundHeight, nearestSample, rampProfile, getRouteStartPose, isCourseEmpty,
+  COURSE_LIMITS, advanceRoute, boxesOverlap, ceilingAt, circleHitsBox, crossingObstacles, crossingState, diffCourses, emptyCourse, groundHeight, nearestSample, overpassColumns, pedestrianState, rampProfile, restingLevel, routeLevels, surfaceAt, getRouteStartPose, isCourseEmpty,
   parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, wallBox,
 } from '../public/assets/course-data.js';
 import { readFileSync } from 'node:fs';
@@ -39,6 +39,12 @@ const full = sanitizeCourse({
 assert.equal(full.route.length, COURSE_LIMITS.routePoints);
 assert.equal(full.objects.length, COURSE_LIMITS.objects);
 assert.ok(JSON.stringify(full).length <= COURSE_LIMITS.dataChars, `full course is ${JSON.stringify(full).length} chars`);
+
+for (const extra of [{ type: 'railway', len: 119.99, width: 15.99, open: 90, closed: 60, offset: 150 }, { type: 'overpass', len: 249.99, width: 19.99, height: 7.99 }]) {
+  const busy = sanitizeCourse({ v: 1, mapId: 'm'.repeat(80), mapWidth: 1000, route: full.route, objects: Array.from({ length: 150 }, () => ({ x: -999.99, z: -999.99, r: -6.28, ...extra })) });
+  assert.equal(busy.objects.length, 150);
+  assert.ok(JSON.stringify(busy).length <= COURSE_LIMITS.dataChars, `${extra.type}: ${JSON.stringify(busy).length} chars`);
+}
 
 // Scaling with the map
 const scaled = scaleCourse({ ...emptyCourse('m', 100), route: [[10, 20]], objects: [{ type: 'fence', x: 1, z: 2, r: 0, len: 4 }] }, 200);
@@ -101,6 +107,47 @@ for (const ramp of [slope, steep]) for (let a = -ramp.len / 2; a < ramp.len / 2;
 assert.ok(steepest < 0.23, `grade ${steepest}`);
 assert.equal(scaleCourse({ ...emptyCourse('m', 100), objects: [bridge] }, 200).objects[0].len, 15);
 assert.equal(nearestSample(sampleRoute([[0, 0], [0, 100]], 1), 2, 40).index, 40);
+
+// Two levels: an overpass along z with a road under it along x
+const [overpass, short] = sanitizeCourse({ v: 1, mapId: 'm', mapWidth: 400, objects: [{ type: 'overpass', x: 0, z: 0, r: 0 }, { type: 'overpass', x: 0, z: 0, len: 1, height: 99 }] }).objects;
+assert.equal(overpass.height, 4.5);
+assert.ok(short.len === 70 && short.height >= 3 && short.height < 3.4, 'a short one is lower');
+assert.deepEqual(surfaceAt([overpass], 0, 0, 0), { y: 0, blocked: false }, 'room to pass underneath');
+assert.deepEqual(surfaceAt([overpass], 0, 0, 4.4), { y: 4.5, blocked: false }, 'on the deck');
+assert.equal(surfaceAt([overpass], 0, 38, 0).blocked, true, 'the low end of the ramp is solid');
+assert.equal(surfaceAt([slope], 50, 0, 0).blocked, true, 'nobody drives under a slope');
+near(restingLevel([slope], 50, 0), 1.5, 1e-9);
+assert.equal(restingLevel([overpass], 0, 0), 0);
+assert.ok(ceilingAt([overpass], 0, 0, 0) < 4.5 && ceilingAt([overpass], 0, 0, 4.5) === Infinity);
+const over = routeLevels([overpass], sampleRoute([[0, -70], [0, 70]], 1)), under = routeLevels([overpass], sampleRoute([[-40, 0], [40, 0]], 1));
+near(Math.max(...over), 4.5, 1e-9);
+assert.equal(over.at(-1), 0);
+assert.ok(under.every((y) => y === 0));
+// One route that goes over and then loops back underneath
+const loop = sampleRoute([[0, -70], [0, 0], [0, 70], [40, 70], [40, 0], [-40, 0]], 1), levels = routeLevels([overpass], loop);
+near(Math.max(...levels), 4.5, 1e-9);
+assert.equal(levels[nearestSample(loop.slice(-60), 0, 0).index + loop.length - 60], 0, 'second pass is below');
+assert.ok(overpassColumns(overpass).length >= 4 && overpassColumns(overpass).every((c) => Math.abs(Math.abs(c.x) - 3.05) < 0.01 && c.height > 1.9));
+assert.ok(overpassColumns(overpass, [{ x: 3, z: 8, level: 0 }]).length === overpassColumns(overpass).length - 1, 'keeps clear of the road below');
+assert.equal(overpassColumns(overpass, [{ x: 3, z: 8, level: 4.5 }]).length, overpassColumns(overpass).length, 'the road on top does not matter');
+
+// Level crossing: bells, arms, train, open again
+const [railway, walker] = sanitizeCourse({ v: 1, mapId: 'm', mapWidth: 100, objects: [{ type: 'railway', x: 0, z: 0, r: 0 }, { type: 'pedestrian', x: 0, z: 0, r: 0 }] }).objects;
+const during = (t) => crossingState(railway, t);
+assert.deepEqual(during(10), { warning: false, lowered: 0, train: null });
+assert.ok(during(21).warning && during(21).lowered === 0);
+assert.ok(during(26).lowered === 1 && during(26).train !== null);
+assert.ok(!during(35.5).warning && during(36.5).lowered === 0);
+assert.equal(crossingObstacles(railway, during(24.9), 1).length, 1, 'only the arm ahead');
+near(crossingObstacles(railway, during(24.9), 1)[0].z, -3.4);
+assert.equal(crossingObstacles(railway, during(10), 1).length, 0);
+let previous = null;
+for (let t = 0; t < 60; t += 0.05) {
+  const person = pedestrianState(walker, t);
+  assert.ok(Math.abs(person.along) <= walker.len / 2 + 1e-9);
+  if (previous) assert.ok(Math.abs(person.along - previous.along) < 0.07, 'never jumps');
+  previous = person;
+}
 
 // Edit history
 const base = { ...emptyCourse('m', 100), route: [[0, 0], [10, 0]], objects: [{ type: 'cone', x: 1, z: 1, r: 0 }, { type: 'cone', x: 2, z: 2, r: 0 }, { type: 'sign', kind: 'stop', x: 5, z: 5, r: 0 }] };

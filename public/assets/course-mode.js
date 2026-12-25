@@ -2,8 +2,8 @@
 // signals, things that can be bumped into). Driving is deliberately not scored.
 import {
   RAMP_TYPES, WALL_TYPES,
-  advanceRoute, boxesOverlap, circleHitsBox, emptyCourse, getRouteStartPose, isCourseEmpty, nearestSample,
-  parseCourse, sanitizeCourse, scaleCourse, wallBox,
+  advanceRoute, boxesOverlap, ceilingAt, circleHitsBox, crossingObstacles, crossingState, emptyCourse, getRouteStartPose, isCourseEmpty, nearestSample,
+  parseCourse, restingLevel, sanitizeCourse, scaleCourse, surfaceAt, wallBox,
 } from './course-data.js';
 import { createCourseObjects } from './course-objects.js';
 import { createCourseEditor } from './course-editor.js';
@@ -24,7 +24,7 @@ const TYRES = {
 // host: what the simulator lends to courses.
 //   scene, getMap(), getVehicle(), setVehicle(pose, speed), setStartPose(pose), resetVehicle(),
 //   loadMap(id), setMapWidth(width), mapLabel(id), mapIds(), thumbnailUrl(id), pause(), closeMenu(),
-//   setGround({ y, pitch, roll }), onBump(), copyText(text), track(name, params), and the elements hudParent, menuParent, quickParent
+//   setGround({ y, pitch, roll }), setCeiling(height), onBump(), onBell(isHigh, loudness), copyText(text), track(name, params), and the elements hudParent, menuParent, quickParent
 export function createCourseMode(THREE, mergeGeometries, host) {
   const objects = createCourseObjects(THREE, mergeGeometries);
   host.scene.add(objects.group);
@@ -36,6 +36,8 @@ export function createCourseMode(THREE, mergeGeometries, host) {
   let bumpedAt = -Infinity;
   let clock = 0;
   let lastSeen = null;
+  let level = 0; // height of the road the vehicle is on, which tells an overpass from what is below it
+  let lastStroke = -1;
 
   /* ---------- Drafts ---------- */
 
@@ -140,6 +142,7 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     objects.clear();
     host.setStartPose(null);
     host.setGround({ y: 0, pitch: 0, roll: 0 });
+    host.setCeiling(Infinity);
     syncHud();
   }
 
@@ -155,25 +158,30 @@ export function createCourseMode(THREE, mergeGeometries, host) {
   function joinRoute({ x, z }) {
     const { index, distance } = nearestSample(objects.samples, x, z);
     routeIndex = distance < 8 ? index : 0;
+    level = distance < 8 ? objects.levels[index] : restingLevel(objects.ramps, x, z);
     objects.setProgress(routeIndex);
   }
 
-  const tyreHeights = (pose, type) => {
+  const tyreSurfaces = (pose, type) => {
     const sin = Math.sin(pose.heading), cos = Math.cos(pose.heading);
-    return TYRES[type].map(([left, forward]) => objects.heightAt(pose.x + cos * left + sin * forward, pose.z - sin * left + cos * forward));
+    return TYRES[type].map(([left, forward]) => surfaceAt(objects.ramps, pose.x + cos * left + sin * forward, pose.z - sin * left + cos * forward, level));
   };
 
   // Rests the vehicle on whatever its tyres are standing on. Returns false when a tyre would
-  // have to climb a kerb-high edge, which is how the sides of a slope keep vehicles on or off.
+  // have to climb a kerb-high edge or go through something solid, which is how the sides of
+  // a slope or a bridge keep vehicles on or off.
   function settleOnGround(vehicle, before) {
-    const heights = tyreHeights(vehicle, vehicle.type), earlier = tyreHeights(before, vehicle.type);
+    const surfaces = tyreSurfaces(vehicle, vehicle.type), previous = tyreSurfaces(before, vehicle.type);
+    const heights = surfaces.map(({ y }) => y), earlier = previous.map(({ y }) => y);
     const travel = Math.hypot(vehicle.x - before.x, vehicle.z - before.z) + Math.abs(vehicle.heading - before.heading) * 1.6;
-    const wasAstride = Math.max(...earlier) - Math.min(...earlier) > 0.55;
-    if (!wasAstride && heights.some((height, i) => Math.abs(height - earlier[i]) > 0.1 + travel * 0.4)) return false;
+    // Put down half on and half off something: let it out.
+    const wasAstride = Math.max(...earlier) - Math.min(...earlier) > 0.55 || previous.some(({ blocked }) => blocked);
+    if (!wasAstride && surfaces.some(({ y, blocked }, i) => blocked || Math.abs(y - earlier[i]) > 0.1 + travel * 0.4)) return false;
     const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
     const front = mean(heights.filter((_, i) => TYRES[vehicle.type][i][1] > 0)), back = mean(heights.filter((_, i) => TYRES[vehicle.type][i][1] < 0));
     const left = mean(heights.filter((_, i) => TYRES[vehicle.type][i][0] >= 0)), right = mean(heights.filter((_, i) => TYRES[vehicle.type][i][0] <= 0));
-    host.setGround({ y: (front + back) / 2, pitch: Math.atan2(front - back, vehicle.type === 'sedan' ? 2.7 : 1.435), roll: Math.atan2(left - right, 1.44) });
+    level = (front + back) / 2;
+    host.setGround({ y: level, pitch: Math.atan2(front - back, vehicle.type === 'sedan' ? 2.7 : 1.435), roll: Math.atan2(left - right, 1.44) });
     return true;
   }
 
@@ -198,11 +206,12 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     const size = VEHICLE_BOX[vehicle.type];
     const boxAt = (pose) => ({ x: pose.x, z: pose.z, r: pose.heading, ...size });
     const now = boxAt(vehicle), earlier = boxAt(before);
+    const isOnLevel = (height) => Math.abs(height - level) < 1.8;
     const blockedBy = (item, box) => (item.object.type in WALL_TYPES
       ? boxesOverlap(box, wallBox(item.object))
       : circleHitsBox(item.object.x, item.object.z, 0.1, box));
     for (const item of objects.entries) {
-      if (item.knocked || item.object.type in RAMP_TYPES || Math.hypot(item.object.x - now.x, item.object.z - now.z) > 6 + (item.object.len ?? 0) / 2) continue;
+      if (item.knocked || item.object.type in RAMP_TYPES || item.actor || !isOnLevel(item.level) || Math.hypot(item.object.x - now.x, item.object.z - now.z) > 6 + (item.object.len ?? 0) / 2) continue;
       if (item.object.type === 'cone' || item.object.type === 'pole') {
         if (!circleHitsBox(item.object.x, item.object.z, 0.15, now)) continue;
         const sign = Math.sign(vehicle.speed) || 1;
@@ -215,9 +224,15 @@ export function createCourseMode(THREE, mergeGeometries, host) {
       }
     }
 
+    if (objects.columns.some((column) => level < column.height && circleHitsBox(column.x, column.z, 0.32, now) && !circleHitsBox(column.x, column.z, 0.32, earlier))) bump(vehicle.speed);
+    meetActors(now, earlier, vehicle, bump, isOnLevel);
+
     const { samples } = objects;
     const { x, z } = host.getVehicle();
     lastSeen = { x, z };
+    // The chase camera has to come down with the vehicle under a bridge.
+    const behind = [0, 5, 10].map((d) => ceilingAt(objects.ramps, x - Math.sin(vehicle.heading) * d, z - Math.cos(vehicle.heading) * d, level));
+    host.setCeiling(Math.min(...behind));
     if (samples.length > 1) {
       const index = advanceRoute(samples, routeIndex, x, z);
       if (index !== routeIndex) {
@@ -227,6 +242,33 @@ export function createCourseMode(THREE, mergeGeometries, host) {
       }
     }
     return shadowsMoved;
+  }
+
+  // Level crossings and people: they move on their own, stand in the way, and people wait
+  // for a vehicle that is right in front of them.
+  function meetActors(now, earlier, vehicle, bump, isOnLevel) {
+    let bell = 0, stroke = -1;
+    for (const item of objects.entries) {
+      if (!item.actor) continue;
+      const away = Math.hypot(item.object.x - now.x, item.object.z - now.z);
+      item.isNear = away < 30 + item.object.len / 2;
+      if (item.object.type === 'railway') {
+        if (item.actor.ringing >= 0 && away < 90) {
+          const loudness = 1 / (1 + (away / 14) ** 2);
+          if (loudness > bell) { bell = loudness; stroke = item.actor.ringing; }
+        }
+        if (away > item.object.len / 2 + 60 || !isOnLevel(item.level)) continue;
+        const travel = (now.x - earlier.x) * Math.sin(item.object.r) + (now.z - earlier.z) * Math.cos(item.object.r);
+        const inTheWay = crossingObstacles(item.object, crossingState(item.object, clock), travel);
+        if (inTheWay.some((box) => boxesOverlap(box, now) && !boxesOverlap(box, earlier))) bump(vehicle.speed);
+        continue;
+      }
+      const { x, z } = item.actor.at;
+      item.isHeld = isOnLevel(item.level) && circleHitsBox(x, z, 1.3, now);
+      if (isOnLevel(item.level) && circleHitsBox(x, z, 0.3, now) && !circleHitsBox(x, z, 0.3, earlier)) bump(vehicle.speed);
+    }
+    if (stroke !== lastStroke && stroke >= 0) host.onBell(stroke === 1, bell);
+    lastStroke = stroke;
   }
 
   /* ---------- HUD ---------- */

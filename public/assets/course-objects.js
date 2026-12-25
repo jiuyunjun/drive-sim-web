@@ -1,6 +1,7 @@
 // Meshes for a course: route ribbon, signs, signals, cones, poles, fences and blocks.
 // Everything of one kind shares geometry and material, so a busy course stays cheap.
-import { RAMP_TYPES, STOP_LINE, WALL_TYPES, groundHeight, rampProfile, rampSize, sampleRoute, signalPhase } from './course-data.js';
+import { RAMP_TYPES, STOP_LINE, WALL_TYPES, nearestSample, overpassColumns, restingLevel, routeLevels, sampleRoute, signalPhase, surfaceAt } from './course-data.js';
+import { createStructures } from './course-structures.js';
 
 const RED = '#c8102e', BLUE = '#0b4ea2', WHITE = '#ffffff';
 const SIGN_FONT = '"Hiragino Sans", "Yu Gothic", Meiryo, "Microsoft YaHei", sans-serif';
@@ -208,44 +209,15 @@ export function createCourseObjects(THREE, mergeGeometries) {
   finishTexture.colorSpace = THREE.SRGBColorSpace;
   const finishMaterial = new THREE.MeshLambertMaterial({ map: finishTexture, ...onGround });
 
-  // A strip that follows the climb: `from`..`to` across it (right of the heading), lifted by
-  // `lift`, with walls down to the ground where `skirt` is set.
-  function rampStrip(object, from, to, lift, color, skirt = false) {
-    const { len } = rampSize(object);
-    const steps = object.type === 'bridge' ? 24 : Math.ceil(len / 0.5);
-    const position = [], index = [];
-    for (let i = 0; i <= steps; i += 1) {
-      const along = (i / steps - 0.5) * len, y = rampProfile(object, along);
-      position.push(-from, y + lift, along, -to, y + lift, along, -from, 0, along, -to, 0, along);
-      if (i === 0) continue;
-      const a = i * 4 - 4, b = i * 4;
-      index.push(a, a + 1, b + 1, a, b + 1, b);
-      if (skirt) index.push(a, b, b + 2, a, b + 2, a + 2, a + 1, a + 3, b + 3, a + 1, b + 3, b + 1);
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    geometry.setIndex(index);
-    const flat = geometry.toNonIndexed();
-    flat.computeVertexNormals();
-    return paint(flat, color);
-  }
-  const rampMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  function buildRamp(object) {
-    const half = rampSize(object).width / 2;
-    const strips = object.type === 'bridge'
-      ? [rampStrip(object, -half + 0.035, half - 0.035, 0, '#8f979c'), rampStrip(object, -half, -half + 0.035, 0, '#f2c22b', true), rampStrip(object, half - 0.035, half, 0, '#f2c22b', true)]
-      // The road stops at the kerbs and only the kerbs have walls: two walls in one plane flicker.
-      : [rampStrip(object, -half + 0.18, half - 0.18, 0, '#55585b'), ...[-1, 1].flatMap((side) => {
-        const outer = side * half, inner = side * (half - 0.18), line = side * (half - 0.45), lineEnd = side * (half - 0.6);
-        return [rampStrip(object, Math.min(outer, inner), Math.max(outer, inner), 0.14, '#c9c8c2', true), rampStrip(object, Math.min(line, lineEnd), Math.max(line, lineEnd), 0.012, '#f1f1ec')];
-      })];
-    const item = mesh(mergeGeometries(strips), rampMaterial);
-    item.userData.ownsGeometry = true;
-    return item;
-  }
-
   let ramps = [];
-  const heightAt = (x, z) => (ramps.length ? groundHeight(ramps, x, z) : 0);
+  let columns = [];
+  let levels = []; // height of the road under each route sample
+  // Objects near the route stand on the same level as it; elsewhere on the ground.
+  function standingLevel(x, z) {
+    if (!ramps.length) return 0;
+    const { index, distance } = nearestSample(samples, x, z);
+    return index >= 0 && distance < 7 ? surfaceAt(ramps, x, z, levels[index]).y : restingLevel(ramps, x, z);
+  }
 
   let ribbon = null;
   let samples = [];
@@ -254,6 +226,8 @@ export function createCourseObjects(THREE, mergeGeometries) {
   const falling = new Set();
   const FULL_WIDTH = { ribbon: 1.1, finish: 5 };
 
+  const structures = createStructures(THREE, mergeGeometries, { paint, mesh, solid, linePaint });
+
   function mesh(geometry, material, castShadow = true) {
     const item = new THREE.Mesh(geometry, material);
     item.castShadow = castShadow;
@@ -261,13 +235,15 @@ export function createCourseObjects(THREE, mergeGeometries) {
     return item;
   }
 
-  function buildObject(object) {
-    const root = new THREE.Group();
+  function buildObject(object, number) {
+    const actor = object.type === 'railway' ? structures.buildRailway(object) : object.type === 'pedestrian' ? structures.buildPedestrian(object, number) : null;
+    const root = actor?.root ?? new THREE.Group();
     const isRamp = Object.hasOwn(RAMP_TYPES, object.type);
-    root.position.set(object.x, isRamp ? 0 : heightAt(object.x, object.z), object.z);
+    const level = isRamp ? 0 : standingLevel(object.x, object.z);
+    root.position.set(object.x, level, object.z);
     root.rotation.y = object.r;
-    if (isRamp) root.add(buildRamp(object));
-    else if (object.type === 'sign') {
+    if (isRamp) root.add(structures.buildRamp(object, columns.filter((column) => column.owner === object)));
+    else if (actor) { /* built above */ } else if (object.type === 'sign') {
       const materials = getSignMaterials(object.kind);
       const front = mesh(geometries.signFace, materials.front);
       front.position.set(0, 2.35, -0.05);
@@ -304,11 +280,12 @@ export function createCourseObjects(THREE, mergeGeometries) {
       root.add(mesh(geometries[object.type], solid));
     }
     group.add(root);
-    return { object, root, knocked: false, fall: 0, push: null };
+    return { object, root, level, actor, isHeld: false, knocked: false, fall: 0, push: null };
   }
 
   function buildRibbon(points) {
     samples = sampleRoute(points, 1);
+    levels = routeLevels(ramps, samples);
     if (samples.length < 2) return;
     const half = FULL_WIDTH.ribbon / 2;
     const position = new Float32Array(samples.length * 6);
@@ -319,7 +296,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
       const length = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const nx = -(b.z - a.z) / length * half, nz = (b.x - a.x) / length * half;
       const left = [p.x + nx, p.z + nz], right = [p.x - nx, p.z - nz];
-      position.set([left[0], heightAt(...left) + 0.022, left[1], right[0], heightAt(...right) + 0.022, right[1]], i * 6);
+      position.set([left[0], levels[i] + 0.022, left[1], right[0], levels[i] + 0.022, right[1]], i * 6);
       uv.set([1, i / 2.2, 0, i / 2.2], i * 4);
       if (i > 0) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
     });
@@ -333,7 +310,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
 
     const end = samples[samples.length - 1], before = samples[Math.max(samples.length - 3, 0)];
     const finish = new THREE.Mesh(new THREE.PlaneGeometry(FULL_WIDTH.finish, 1).rotateX(-Math.PI / 2), finishMaterial);
-    finish.position.set(end.x, 0.016, end.z);
+    finish.position.set(end.x, levels.at(-1) + 0.016, end.z);
     finish.rotation.y = Math.atan2(end.x - before.x, end.z - before.z);
     finish.userData.ownsGeometry = true;
     group.add(finish);
@@ -351,6 +328,8 @@ export function createCourseObjects(THREE, mergeGeometries) {
     signals = [];
     entries = [];
     ramps = [];
+    levels = [];
+    columns = [];
     falling.clear();
   }
 
@@ -359,12 +338,16 @@ export function createCourseObjects(THREE, mergeGeometries) {
     clear,
     get samples() { return samples; },
     get entries() { return entries; },
-    heightAt,
+    get ramps() { return ramps; },
+    get levels() { return levels; },
+    get columns() { return columns; },
     build(course) {
       clear();
       if (!course) return;
       ramps = course.objects.filter((object) => Object.hasOwn(RAMP_TYPES, object.type));
       buildRibbon(course.route);
+      const route = samples.map((p, i) => ({ ...p, level: levels[i] }));
+      columns = ramps.filter(({ type }) => type === 'overpass').flatMap((owner) => overpassColumns(owner, route).map((column) => ({ ...column, owner })));
       entries = course.objects.map(buildObject);
     },
     // The part already driven disappears behind the vehicle.
@@ -384,7 +367,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
         if (!entry.knocked) return;
         entry.knocked = false;
         entry.fall = 0;
-        entry.root.position.set(entry.object.x, heightAt(entry.object.x, entry.object.z), entry.object.z);
+        entry.root.position.set(entry.object.x, entry.level, entry.object.z);
         entry.root.rotation.set(0, entry.object.r, 0);
       });
     },
@@ -396,7 +379,14 @@ export function createCourseObjects(THREE, mergeGeometries) {
         signal.phase = phase;
         for (const key of Object.keys(LAMPS)) signal.lamps[key].material = lampMaterials[key][key === phase ? 'on' : 'off'];
       }
-      if (!falling.size) return false;
+      let isMoving = false;
+      for (const entry of entries) {
+        if (!entry.actor) continue;
+        const moved = entry.object.type === 'railway' ? entry.actor.update(seconds) : entry.actor.update(dt, entry.isHeld);
+        // Only what is near enough to be in the shadow map needs it redrawn.
+        if (moved && entry.isNear) isMoving = true;
+      }
+      if (!falling.size) return isMoving;
       for (const entry of falling) {
         entry.fall = Math.min(1, entry.fall + dt / 0.45);
         const ease = 1 - (1 - entry.fall) ** 2;

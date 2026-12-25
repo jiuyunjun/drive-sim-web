@@ -220,6 +220,9 @@ const TRANSLATIONS = {
         start: '试驾起点',
         bridge: '一本桥',
         slope: '坡道',
+        overpass: '高架桥',
+        railway: '铁路道口',
+        pedestrian: '行人',
       },
       hints: {
         select: '点选后可拖动；拖动路线可插入新的点；拖动空白处平移，滚轮或双指缩放。',
@@ -234,6 +237,9 @@ const TRANSLATIONS = {
         start: '点击任意位置，试驾就从那里开始。拖动小车可移动，拖动车头前的圆点可转方向。',
         bridge: '从一端拖到另一端放置一本桥（宽 30 厘米、高 5 厘米），适合摩托车练习。',
         slope: '从坡底拖到另一侧坡底放置坡道。橙色圆点调长度，蓝色圆点调宽度；松开刹车会后溜。',
+        overpass: '从引桥一头拖到另一头放置高架桥，上下都能走：路线从引桥画过去就是上桥，从中间横穿就是桥下。',
+        railway: '沿铁轨方向拖动放置道口。会响铃、落杆、过火车；蓝色圆点调路宽。',
+        pedestrian: '从路边拖到对面，行人会沿这条线来回过马路；车停到面前时会等一等。',
       },
       props: {
         green: '绿灯',
@@ -254,6 +260,9 @@ const TRANSLATIONS = {
         start: '试驾从蓝色小车处开始',
         startReset: '改回路线起点',
         sizeLabel: '宽 {w} · 高 {h} 米',
+        open: '通行时间',
+        closed: '关闭时间',
+        wait: '路边等待',
       },
       signs: {
         stop: '停止（止まれ）',
@@ -596,6 +605,9 @@ const TRANSLATIONS = {
         start: 'Start point',
         bridge: 'Narrow bridge',
         slope: 'Slope',
+        overpass: 'Overpass',
+        railway: 'Rail crossing',
+        pedestrian: 'Pedestrian',
       },
       hints: {
         select: 'Click to select, drag to move. Drag the route line to add a point. Drag empty space to pan; scroll or pinch to zoom.',
@@ -610,6 +622,9 @@ const TRANSLATIONS = {
         start: 'Click anywhere to start the test drive there. Drag the car to move it, or the dot in front of it to turn it.',
         bridge: 'Drag from one end to the other to lay a narrow bridge, 30 cm wide and 5 cm high, for motorcycle practice.',
         slope: 'Drag from foot to foot to build a slope. Orange dots change its length, blue dots its width. Let go of the brake and you roll back.',
+        overpass: 'Drag from ramp to ramp to build an overpass. Draw the route along it to go over, or across its middle to go underneath.',
+        railway: 'Drag along the track to place a level crossing, with bells, barriers and a train. Blue dots set the road width.',
+        pedestrian: 'Drag from kerb to kerb. Someone will walk back and forth along the line, and wait if a vehicle is right in front of them.',
       },
       props: {
         green: 'Green',
@@ -630,6 +645,9 @@ const TRANSLATIONS = {
         start: 'The test drive starts at the blue car',
         startReset: 'Back to the route start',
         sizeLabel: '{w} m wide · {h} m high',
+        open: 'Open for',
+        closed: 'Closed for',
+        wait: 'Waits at the kerb',
       },
       signs: {
         stop: 'Stop (止まれ)',
@@ -972,6 +990,9 @@ const TRANSLATIONS = {
         start: '開始位置',
         bridge: '一本橋',
         slope: '坂道',
+        overpass: '高架橋',
+        railway: '踏切',
+        pedestrian: '歩行者',
       },
       hints: {
         select: 'クリックで選択、ドラッグで移動。ルート線をドラッグすると点を追加。空白をドラッグで移動、ホイールかピンチで拡大縮小。',
@@ -986,6 +1007,9 @@ const TRANSLATIONS = {
         start: 'クリックした場所から試走を始めます。車をドラッグで移動、車の前の丸をドラッグで向きを変えられます。',
         bridge: '端から端へドラッグして一本橋（幅30cm・高さ5cm）を設置。二輪の練習に。',
         slope: 'ふもとから反対側のふもとまでドラッグして設置。オレンジの丸で長さ、青い丸で幅を変更。ブレーキを離すと後退します。',
+        overpass: '端から端へドラッグして高架橋を設置。橋に沿ってルートを描けば上、中央を横切れば下を通ります。',
+        railway: '線路の向きにドラッグして踏切を設置。警報が鳴り、遮断機が下り、電車が通ります。青い丸で道幅を変更。',
+        pedestrian: '道の端から反対側へドラッグ。歩行者がその線を往復し、車が目の前にいると待ちます。',
       },
       props: {
         green: '青',
@@ -1006,6 +1030,9 @@ const TRANSLATIONS = {
         start: '青い車の位置から試走します',
         startReset: 'ルートの始点に戻す',
         sizeLabel: '幅 {w} · 高さ {h} m',
+        open: '開いている時間',
+        closed: '閉じている時間',
+        wait: '道端で待つ時間',
       },
       signs: {
         stop: '止まれ',

@@ -12,7 +12,7 @@ export const COURSE_LIMITS = Object.freeze({
   name: 40,
   author: 20,
   message: 200,
-  dataChars: 20000,
+  dataChars: 24000,
 });
 
 export const SIGN_KINDS = Object.freeze([
@@ -25,12 +25,20 @@ export const WALL_TYPES = Object.freeze({ fence: { depth: 0.4 }, block: { depth:
 // `run` is how much of each end is taken up by the climb.
 export const RAMP_TYPES = Object.freeze({
   bridge: { len: 15, minLen: 5, maxLen: 30 }, // 一本橋: 30 cm wide, 5 cm high, as in the test
-  slope: { len: 36, minLen: 12, maxLen: 80, width: 7, minWidth: 3, maxWidth: 20, height: 1.5 },
+  slope: { len: 36, minLen: 12, maxLen: 80, width: 7, minWidth: 3, maxWidth: 20, height: 1.5, minHeight: 0.3, maxHeight: 3, top: 0.17, grade: 0.18 },
+  // Open underneath: the course can pass over it and below it.
+  overpass: { len: 110, minLen: 70, maxLen: 250, width: 7, minWidth: 3, maxWidth: 20, height: 4.5, minHeight: 3, maxHeight: 8, top: 0.34, grade: 0.14 },
 });
+// Things that move by themselves. `cycle` fields are seconds.
+export const ACTOR_TYPES = Object.freeze({
+  railway: { len: 40, minLen: 10, maxLen: 120, width: 7, minWidth: 3, maxWidth: 16, open: 20, closed: 16, offset: 0 },
+  pedestrian: { len: 9, minLen: 3, maxLen: 40, wait: 5 },
+});
+const DECK_THICKNESS = 0.6;
 const BRIDGE = Object.freeze({ width: 0.3, height: 0.05, run: 0.6 });
-const SLOPE_TOP_SHARE = 0.17;
-const MAX_GRADE = 0.18;
-export const OBJECT_TYPES = Object.freeze(['sign', 'signal', ...POINT_TYPES, ...Object.keys(WALL_TYPES), ...Object.keys(RAMP_TYPES)]);
+const STEP_UP = 0.6; // surfaces this far above the tyres still count as the same road
+const HEADROOM = 1.9; // what a vehicle needs to fit under a deck
+export const OBJECT_TYPES = Object.freeze(['sign', 'signal', ...POINT_TYPES, ...Object.keys(WALL_TYPES), ...Object.keys(RAMP_TYPES), ...Object.keys(ACTOR_TYPES)]);
 
 export const SIGNAL_DEFAULTS = Object.freeze({ green: 12, yellow: 3, red: 12, offset: 0 });
 // Stop line painted beside a stop sign or signal: metres to the right of the post.
@@ -76,14 +84,25 @@ export function sanitizeCourse(input) {
     }
     if (Object.hasOwn(WALL_TYPES, raw.type)) object.len = round(clamp(isNumber(raw.len) ? raw.len : 2, 1, 80));
     if (Object.hasOwn(RAMP_TYPES, raw.type)) {
-      const { len, minLen, maxLen, width, minWidth, maxWidth, height } = RAMP_TYPES[raw.type];
+      const { len, minLen, maxLen, width, minWidth, maxWidth, height, minHeight, maxHeight, top, grade } = RAMP_TYPES[raw.type];
       object.len = round(clamp(isNumber(raw.len) ? raw.len : len, minLen, maxLen));
-      if (raw.type === 'slope') {
+      if (width) {
         object.width = round(clamp(isNumber(raw.width) ? raw.width : width, minWidth, maxWidth));
         // A short slope cannot be a high one: nothing steeper than a car could climb.
-        const highest = object.len * (1 - SLOPE_TOP_SHARE) / 2 * MAX_GRADE;
-        object.height = Math.floor(clamp(isNumber(raw.height) ? raw.height : height, 0.3, Math.min(3, highest)) * 100) / 100;
+        const highest = object.len * (1 - top) / 2 * grade;
+        object.height = Math.floor(clamp(isNumber(raw.height) ? raw.height : height, minHeight, Math.min(maxHeight, highest)) * 100) / 100;
       }
+    }
+    if (Object.hasOwn(ACTOR_TYPES, raw.type)) {
+      const spec = ACTOR_TYPES[raw.type];
+      const within = (key, min, max) => round(clamp(isNumber(raw[key]) ? raw[key] : spec[key], min, max));
+      object.len = within('len', spec.minLen, spec.maxLen);
+      if (raw.type === 'railway') {
+        object.width = within('width', spec.minWidth, spec.maxWidth);
+        object.open = Math.round(within('open', 5, 90));
+        object.closed = Math.round(within('closed', 12, 60));
+        object.offset = Math.round(within('offset', 0, 150));
+      } else object.wait = Math.round(within('wait', 0, 60));
     }
     objects.push(object);
   }
@@ -122,7 +141,7 @@ export function scaleCourse(course, mapWidth) {
 // What changed between two versions, for the edit history. Counts are per object type.
 export function diffCourses(before, after) {
   const next = scaleCourse(after, before.mapWidth);
-  const isSame = (a, b) => ['kind', 'green', 'yellow', 'red', 'offset', 'height'].every((key) => a[key] === b[key])
+  const isSame = (a, b) => ['kind', 'green', 'yellow', 'red', 'offset', 'height', 'open', 'closed', 'wait'].every((key) => a[key] === b[key])
     && Math.hypot(a.x - b.x, a.z - b.z) < 0.05 && Math.abs(a.r - b.r) < 0.02 && Math.abs((a.len ?? 0) - (b.len ?? 0)) < 0.05;
   const left = before.objects.slice();
   const take = (object, matches) => {
@@ -268,7 +287,29 @@ export function boxesOverlap(a, b) {
 
 export function rampSize(object) {
   if (object.type === 'bridge') return { ...BRIDGE, len: object.len };
-  return { width: object.width, height: object.height, len: object.len, run: object.len * (1 - SLOPE_TOP_SHARE) / 2 };
+  return { width: object.width, height: object.height, len: object.len, run: object.len * (1 - RAMP_TYPES[object.type].top) / 2 };
+}
+
+// Underside of a ramp where its surface is `height` up: the ground, unless it is open below.
+export function rampUnderside(object, height) {
+  return object.type === 'overpass' && height - DECK_THICKNESS > HEADROOM ? height - DECK_THICKNESS : 0;
+}
+
+// Columns along both edges of an overpass, leaving out any that would stand in the way of
+// the route passing underneath.
+export function overpassColumns(object, route = []) {
+  const columns = [];
+  const { len, width } = object, side = width / 2 - 0.45, sin = Math.sin(object.r), cos = Math.cos(object.r);
+  const spacing = 16, count = Math.floor(len / 2 / spacing + 0.5);
+  for (let i = -count; i < count; i += 1) {
+    const along = (i + 0.5) * spacing, underside = rampUnderside(object, rampProfile(object, along));
+    if (!underside) continue;
+    for (const right of [-side, side]) {
+      const x = object.x + sin * along - cos * right, z = object.z + cos * along + sin * right;
+      if (!route.some((p) => p.level < underside - 1 && Math.hypot(p.x - x, p.z - z) < 3)) columns.push({ x, z, height: underside });
+    }
+  }
+  return columns;
 }
 
 // Height share at distance `t` (0..1) up the climb: a straight grade eased in and out.
@@ -294,6 +335,97 @@ export function groundHeight(ramps, x, z) {
     if (Math.abs(right) <= rampSize(ramp).width / 2 && Math.abs(along) < ramp.len / 2) height = Math.max(height, rampProfile(ramp, along));
   }
   return height;
+}
+
+// The road surface for a tyre that is now at height `level`. Where roads cross on two levels
+// that decides which one it is on. `blocked`: something solid there is too low to pass under.
+export function surfaceAt(ramps, x, z, level) {
+  let y = 0, blocked = false;
+  for (const ramp of ramps) {
+    const { along, right } = toLocal(x, z, ramp);
+    if (Math.abs(right) > rampSize(ramp).width / 2 || Math.abs(along) >= ramp.len / 2) continue;
+    const height = rampProfile(ramp, along);
+    if (height <= level + STEP_UP) y = Math.max(y, height);
+    else if (rampUnderside(ramp, height) < level + HEADROOM) blocked = true;
+  }
+  return { y, blocked };
+}
+
+// Height of a vehicle put down here without having driven: the ground if there is room.
+export function restingLevel(ramps, x, z) {
+  const { y, blocked } = surfaceAt(ramps, x, z, 0);
+  return blocked ? groundHeight(ramps, x, z) : y;
+}
+
+// Lowest thing overhead, or Infinity.
+export function ceilingAt(ramps, x, z, level) {
+  let ceiling = Infinity;
+  for (const ramp of ramps) {
+    const { along, right } = toLocal(x, z, ramp);
+    if (Math.abs(right) > rampSize(ramp).width / 2 + 0.5 || Math.abs(along) >= ramp.len / 2) continue;
+    const underside = rampUnderside(ramp, rampProfile(ramp, along));
+    if (underside > level + HEADROOM * 0.9) ceiling = Math.min(ceiling, underside);
+  }
+  return ceiling;
+}
+
+// Follows a sampled route from its start, so that it climbs an overpass it enters by the
+// ramp and stays on the ground where it goes underneath.
+export function routeLevels(ramps, samples) {
+  let level = null;
+  return samples.map(({ x, z }) => {
+    if (level === null) level = restingLevel(ramps, x, z);
+    else {
+      const { y, blocked } = surfaceAt(ramps, x, z, level);
+      level = blocked ? groundHeight(ramps, x, z) : y;
+    }
+    return level;
+  });
+}
+
+/* ---------- Level crossings and pedestrians ---------- */
+
+export const CROSSING = Object.freeze({ arm: 3.4, stopLine: 5, trainLength: 34, trainWidth: 2.8 });
+const LOWERING = 5, RAISING = 2;
+
+// lowered: 0 (open) to 1 (down). train: metres along the track from the crossing, or null.
+export function crossingState(object, seconds) {
+  const cycle = object.open + object.closed;
+  const at = (((seconds + object.offset) % cycle) + cycle) % cycle - object.open;
+  if (at < 0) return { warning: false, lowered: 0, train: null };
+  const passing = (at - LOWERING) / (object.closed - LOWERING - RAISING);
+  const reach = object.len / 2 + CROSSING.trainLength / 2 + 20;
+  return {
+    warning: at < object.closed - RAISING,
+    // Two seconds of bells before the arms move.
+    lowered: clamp(Math.min((at - 2) / (LOWERING - 2), (object.closed - at) / RAISING), 0, 1),
+    train: passing > 0 && passing < 1 ? (passing * 2 - 1) * reach : null,
+  };
+}
+
+// What stands in the way at a crossing, for a vehicle going `travel` metres along its heading.
+export function crossingObstacles(object, state, travel) {
+  const boxes = [];
+  const sin = Math.sin(object.r), cos = Math.cos(object.r);
+  if (state.lowered > 0.5) {
+    for (const side of [-1, 1]) {
+      // An arm keeps you out but never traps you between the two.
+      if (travel * side >= 0) continue;
+      boxes.push({ x: object.x + sin * CROSSING.arm * side, z: object.z + cos * CROSSING.arm * side, r: object.r, halfLength: 0.1, halfWidth: object.width / 2 });
+    }
+  }
+  if (state.train !== null) boxes.push({ x: object.x - cos * state.train, z: object.z + sin * state.train, r: object.r, halfLength: CROSSING.trainWidth / 2, halfWidth: CROSSING.trainLength / 2 });
+  return boxes;
+}
+
+const WALKING_SPEED = 1.25;
+// Someone who waits, crosses, waits and comes back. `along` is measured from the middle.
+export function pedestrianState(object, seconds) {
+  const crossing = object.len / WALKING_SPEED, half = crossing + object.wait;
+  const at = ((seconds % (half * 2)) + half * 2) % (half * 2);
+  const way = at < half ? 1 : -1, walked = clamp((at % half) - object.wait, 0, crossing);
+  const along = way * (walked * WALKING_SPEED - object.len / 2);
+  return { along, way, walking: (at % half) > object.wait, x: object.x + Math.sin(object.r) * along, z: object.z + Math.cos(object.r) * along };
 }
 
 // Closest point of a sampled route, for joining it part-way.

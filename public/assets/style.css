@@ -2275,3 +2275,7 @@ button:focus-visible, summary:focus-visible, select:focus-visible, #miniMap:focu
   .mapPicker img { width: 76px; height: 44px; }
 }
 @media (hover: none) and (pointer: coarse) and (max-width: 560px) { .setupMain { grid-template-columns: 1fr; } }
+
+/* Enlarged, the map is a window onto the main canvas; the small copy is not updated. */
+#miniMap.expanded { background: none; transition: none; }
+#miniMap.expanded .insetCanvas { display: none; }

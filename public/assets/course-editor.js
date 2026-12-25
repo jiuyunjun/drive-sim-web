@@ -2,18 +2,21 @@
 // `camera`; everything editable sits on a 2D canvas above it, where icons keep a usable
 // size at every zoom and signs can be read from above.
 import {
-  COURSE_LIMITS, RAMP_TYPES, SIGNAL_DEFAULTS, SIGN_KINDS, STOP_LINE, WALL_TYPES,
+  ACTOR_TYPES, COURSE_LIMITS, CROSSING, RAMP_TYPES, SIGNAL_DEFAULTS, SIGN_KINDS, STOP_LINE, WALL_TYPES,
   emptyCourse, getRouteStartPose, nearestSample, rampSize, routeLength, sampleRoute, sanitizeCourse, scaleCourse, simplifyStroke,
 } from './course-data.js';
 import { drawSignFace } from './course-objects.js';
 
-const TOOLS = ['select', 'route', 'start', 'sign', 'signal', 'cone', 'pole', 'fence', 'block', 'bridge', 'slope', 'erase'];
+const TOOLS = ['select', 'route', 'start', 'sign', 'signal', 'cone', 'pole', 'fence', 'block', 'bridge', 'slope', 'overpass', 'railway', 'pedestrian', 'erase'];
 const TOOL_ICONS = {
   select: '<path d="M5 3l14 8-6 1.6L10 19z"/>',
   route: '<path d="M6 20c0-7 12-5 12-12" fill="none"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="5" r="2.6"/>',
   start: '<path d="M8 3h8l2 5v11H6V8z"/><path d="M8.5 9h7" stroke="#101c29"/>',
   bridge: '<path d="M9 2h6v20H9z"/><path d="M4 6v12M20 6v12" stroke-dasharray="2 3"/>',
   slope: '<path d="M2 19 9 8h6l7 11z"/>',
+  overpass: '<path d="M2 9h20M5 9v11M19 9v11"/><path d="M12 13v3M12 18v3" fill="none"/>',
+  railway: '<path d="M4 4l16 9M20 4L4 13"/><circle cx="8" cy="18" r="2"/><circle cx="16" cy="18" r="2"/>',
+  pedestrian: '<circle cx="12" cy="4" r="2"/><path d="M12 8v6l-4 7M12 14l4 7M7 12l5-4 5 4" fill="none"/>',
   sign: '<path d="M3 4h18l-9 14z"/><path d="M12 18v4"/>',
   signal: '<rect x="2" y="7" width="20" height="9" rx="4.5" fill="none"/><circle cx="7" cy="11.5" r="1.7"/><circle cx="12" cy="11.5" r="1.7"/><circle cx="17" cy="11.5" r="1.7"/>',
   cone: '<path d="M10.5 3h3L18 19H6z"/><path d="M3 21h18"/>',
@@ -30,8 +33,9 @@ const MAX_HISTORY = 60;
 
 const headingFrom = (dx, dz) => Math.atan2(dx, dz);
 // Objects with two ends: walls stand across their heading, ramps lie along it.
-const SPANS = { ...WALL_TYPES, ...RAMP_TYPES };
-const spanAngle = (o) => (o.type in WALL_TYPES ? Math.atan2(-Math.cos(o.r), Math.sin(o.r)) : o.r);
+const SPANS = { ...WALL_TYPES, ...RAMP_TYPES, ...ACTOR_TYPES };
+const LIES_ACROSS = { ...WALL_TYPES, railway: true };
+const spanAngle = (o) => (o.type in LIES_ACROSS ? Math.atan2(-Math.cos(o.r), Math.sin(o.r)) : o.r);
 const spanEnds = (o) => {
   const angle = spanAngle(o), dx = Math.sin(angle) * o.len / 2, dz = Math.cos(angle) * o.len / 2;
   return [{ x: o.x - dx, z: o.z - dz }, { x: o.x + dx, z: o.z + dz }];
@@ -44,7 +48,7 @@ const spanFromEnds = (type, a, b) => {
   const used = Math.min(maxLen, Math.max(minLen, len)), k = used / len / 2;
   return {
     x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, len: used,
-    r: type in WALL_TYPES ? Math.atan2(b.z - a.z, a.x - b.x) : angle,
+    r: type in LIES_ACROSS ? Math.atan2(b.z - a.z, a.x - b.x) : angle,
   };
 };
 
@@ -196,8 +200,12 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     syncProperties();
   }
 
-  // Middle of a slope's long edges, where its width can be dragged.
-  const slopeSides = (o) => [-1, 1].map((side) => ({ x: o.x - Math.cos(o.r) * side * o.width / 2, z: o.z + Math.sin(o.r) * side * o.width / 2 }));
+  // Where the width can be dragged: the long edges of a ramp, the kerbs at a crossing.
+  const hasWidth = (o) => Boolean(SPANS[o.type]?.minWidth);
+  const widthHandles = (o) => (hasWidth(o) ? [-1, 1].map((side) => {
+    const ahead = o.type === 'railway' ? CROSSING.arm * side : 0;
+    return { x: o.x - Math.cos(o.r) * side * o.width / 2 + Math.sin(o.r) * ahead, z: o.z + Math.sin(o.r) * side * o.width / 2 + Math.cos(o.r) * ahead };
+  }) : []);
 
   function rotateSelected(step) {
     const object = selectedObject();
@@ -254,10 +262,13 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
         properties.append(slider('green', object, 3, 90), slider('yellow', object, 1, 10), slider('red', object, 3, 90), slider('offset', object, 0, 190));
       }
       if (object.type === 'bridge') properties.append(slider('len', object, RAMP_TYPES.bridge.minLen, RAMP_TYPES.bridge.maxLen, 'm'));
-      if (object.type === 'slope') {
-        const { minLen, maxLen, minWidth, maxWidth } = RAMP_TYPES.slope;
-        properties.append(slider('len', object, minLen, maxLen, 'm'), slider('width', object, minWidth, maxWidth, 'm', 0.5), slider('height', object, 0.3, 3, 'm', 0.1), el('small', { textContent: text('props.slopeNote') }));
+      if (hasWidth(object)) {
+        const { minLen, maxLen, minWidth, maxWidth, minHeight, maxHeight } = SPANS[object.type];
+        properties.append(slider('len', object, minLen, maxLen, 'm'), slider('width', object, minWidth, maxWidth, 'm', 0.5));
+        if (maxHeight) properties.append(slider('height', object, minHeight, maxHeight, 'm', 0.1), el('small', { textContent: text('props.slopeNote') }));
       }
+      if (object.type === 'railway') properties.append(slider('open', object, 5, 90), slider('closed', object, 12, 60), slider('offset', object, 0, 150));
+      if (object.type === 'pedestrian') properties.append(slider('wait', object, 0, 60));
       if (object.type === 'sign' || object.type === 'signal') {
         actions.append(button('editorBtn', text('props.flip'), () => rotateSelected(Math.PI)));
         if (routeHeading(object) !== null) actions.append(button('editorBtn', text('props.align'), () => change(() => { object.r = routeHeading(object); })));
@@ -368,7 +379,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       if (SPANS[object.type]) {
         const end = spanEnds(object).findIndex((p) => near(toScreen(p.x, p.z)));
         if (end >= 0) return { kind: 'end', index: selection.index, end };
-        if (object.type === 'slope' && slopeSides(object).some((p) => near(toScreen(p.x, p.z)))) return { kind: 'side', index: selection.index };
+        if (widthHandles(object).some((p) => near(toScreen(p.x, p.z)))) return { kind: 'side', index: selection.index };
       } else if (object.type === 'sign' || object.type === 'signal') {
         const at = toScreen(object.x, object.z);
         if (near({ x: at.x - Math.sin(object.r) * HANDLE_DISTANCE, y: at.y - Math.cos(object.r) * HANDLE_DISTANCE })) return { kind: 'rotate', index: selection.index };
@@ -389,7 +400,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       if (o.type in RAMP_TYPES) {
         const [a, b] = spanEnds(o).map((p) => toScreen(p.x, p.z));
         if (distanceToSegment(px, py, a, b) <= Math.max(reach * 0.7, rampSize(o).width / 2 * view.scale)) return hitWaypoint(near) ?? { kind: 'object', index: i };
-      } else if (WALL_TYPES[o.type]) {
+      } else if (SPANS[o.type]) {
         const [a, b] = spanEnds(o).map((p) => toScreen(p.x, p.z));
         if (distanceToSegment(px, py, a, b) <= reach * 0.7) return { kind: 'object', index: i };
       } else if (near(toScreen(o.x, o.z), o.type === 'sign' || o.type === 'signal' ? reach + 4 : reach * 0.75)) return { kind: 'object', index: i };
@@ -529,7 +540,10 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     if (tool === 'signal') Object.assign(object, SIGNAL_DEFAULTS);
     if (tool === 'sign' || tool === 'signal') object.r = defaultHeading(start0);
     if (SPANS[tool]) Object.assign(object, { len: SPANS[tool].len ?? 4, r: defaultHeading(start0) });
-    if (tool === 'slope') Object.assign(object, { width: RAMP_TYPES.slope.width, height: RAMP_TYPES.slope.height });
+    if (SPANS[tool]?.width) object.width = SPANS[tool].width;
+    if (SPANS[tool]?.height) object.height = SPANS[tool].height;
+    if (tool === 'railway') Object.assign(object, { open: ACTOR_TYPES.railway.open, closed: ACTOR_TYPES.railway.closed, offset: 0 });
+    if (tool === 'pedestrian') object.wait = ACTOR_TYPES.pedestrian.wait;
     course.objects.push(object);
     const index = course.objects.length - 1;
     // Cones and poles are usually laid in rows, so placing one leaves nothing selected.
@@ -578,7 +592,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     } else if (drag.mode === 'turn') {
       start.heading = headingFrom(world.x - start.x, world.z - start.z);
     } else if (drag.mode === 'side') {
-      const object = course.objects[drag.index], { minWidth, maxWidth } = RAMP_TYPES.slope;
+      const object = course.objects[drag.index], { minWidth, maxWidth } = SPANS[course.objects[drag.index].type];
       const across = Math.abs((object.x - world.x) * Math.cos(object.r) + (world.z - object.z) * Math.sin(object.r));
       object.width = Math.min(maxWidth, Math.max(minWidth, Math.round(across * 4) / 2));
     } else if (drag.mode === 'aim') {
@@ -772,19 +786,25 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     ctx.beginPath();
     ctx.rect(-w / 2, -l / 2, w, l);
     if (o.type === 'bridge') ctx.fillStyle = '#aab3b9';
+    else if (o.type === 'overpass') {
+      // The bright middle is open underneath; the dark ends are solid ramps.
+      const shade = ctx.createLinearGradient(0, -l / 2, 0, l / 2);
+      [[0, '#33424e'], [0.28, '#5d7688'], [0.33, '#c5d6e2'], [0.67, '#c5d6e2'], [0.72, '#5d7688'], [1, '#33424e']].forEach((stop) => shade.addColorStop(...stop));
+      ctx.fillStyle = shade;
+    }
     else {
       // Light at the top, dark at the foot, with chevrons pointing uphill from both ends.
       const shade = ctx.createLinearGradient(0, -l / 2, 0, l / 2);
       [[0, '#3b4147'], [0.4, '#a9afb4'], [0.6, '#a9afb4'], [1, '#3b4147']].forEach((stop) => shade.addColorStop(...stop));
       ctx.fillStyle = shade;
     }
-    ctx.globalAlpha = 0.92;
+    ctx.globalAlpha = o.type === 'overpass' ? 0.82 : 0.92;
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = isSelected ? '#ffd35c' : o.type === 'bridge' ? '#f2c22b' : '#fff';
     ctx.lineWidth = isSelected ? 3.5 : 2;
     ctx.stroke();
-    if (o.type === 'slope') {
+    if (o.type !== 'bridge') {
       const arm = Math.min(w * 0.3, 16);
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 2.5;
@@ -797,13 +817,61 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     ctx.restore();
     if (isSelected) {
-      if (o.type === 'slope') caption(text('props.sizeLabel', { w: o.width.toFixed(1), h: o.height.toFixed(1) }), at.x, at.y);
-      if (o.type === 'slope') slopeSides(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 7, '#fff', '#2f9fd0', 3));
+      if (hasWidth(o)) caption(text('props.sizeLabel', { w: o.width.toFixed(1), h: o.height.toFixed(1) }), at.x, at.y);
+      widthHandles(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 7, '#fff', '#2f9fd0', 3));
       spanEnds(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 8, '#fff', '#ffa826', 3));
     }
   }
 
+  function drawRailway(o, isSelected) {
+    const at = toScreen(o.x, o.z), k = view.scale, l = o.len * k, w = o.width * k;
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(-o.r);
+    // Sleepers, then rails.
+    ctx.fillStyle = 'rgba(70, 60, 50, 0.85)';
+    const pitch = Math.max(6, 0.65 * k), sleeper = Math.max(9, 2.1 * k);
+    for (let x = -l / 2; x < l / 2; x += pitch) if (Math.abs(x) > w / 2) ctx.fillRect(x, -sleeper / 2, Math.max(2, 0.22 * k), sleeper);
+    ctx.fillStyle = isSelected ? '#ffd35c' : '#e6ebee';
+    for (const side of [-1, 1]) ctx.fillRect(-l / 2, side * Math.max(3, 0.53 * k) - 1, l, 2.2);
+    // Arms and stop lines on both approaches.
+    for (const side of [-1, 1]) {
+      const y = side * Math.max(12, CROSSING.arm * k);
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#1b1b1b';
+      ctx.beginPath(); ctx.moveTo(-w / 2, y); ctx.lineTo(w / 2, y); ctx.stroke();
+      ctx.lineDashOffset = 6;
+      ctx.strokeStyle = '#f2c22b';
+      ctx.stroke();
+      ctx.lineDashOffset = 0;
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+    if (isSelected) {
+      caption(text('tools.railway'), at.x, at.y);
+      spanEnds(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 8, '#fff', '#ffa826', 3));
+      widthHandles(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 7, '#fff', '#2f9fd0', 3));
+    }
+  }
+
+  function drawPedestrian(o, isSelected) {
+    const [a, b] = spanEnds(o).map((p) => toScreen(p.x, p.z)), at = toScreen(o.x, o.z);
+    ctx.lineCap = 'round';
+    ctx.setLineDash([2, 8]);
+    strokePath([a, b], 'rgba(0, 0, 0, 0.7)', 7);
+    strokePath([a, b], isSelected ? '#ffd35c' : '#fff', 4);
+    ctx.setLineDash([]);
+    dot(at.x, at.y, 11, '#2f5d8a', isSelected ? '#ffd35c' : '#fff', isSelected ? 3.5 : 2);
+    dot(at.x, at.y - 4, 2.6, '#fff');
+    strokePath([{ x: at.x, y: at.y - 1 }, { x: at.x, y: at.y + 3 }], '#fff', 2.4);
+    strokePath([{ x: at.x - 3, y: at.y + 7 }, { x: at.x, y: at.y + 3 }, { x: at.x + 3, y: at.y + 7 }], '#fff', 2);
+    if (isSelected) [a, b].forEach((p) => dot(p.x, p.y, 8, '#fff', '#ffa826', 3));
+  }
+
   function drawObject(o, isSelected) {
+    if (o.type === 'railway') { drawRailway(o, isSelected); return; }
+    if (o.type === 'pedestrian') { drawPedestrian(o, isSelected); return; }
     if (o.type in RAMP_TYPES) { drawRamp(o, isSelected); return; }
     const at = toScreen(o.x, o.z);
     const forward = { x: Math.sin(o.r), y: Math.cos(o.r) };

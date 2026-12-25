@@ -305,5 +305,25 @@ export function createDrivingAudio(AudioContextClass) {
       osc.start(now);
       osc.stop(now + 0.06);
     },
+
+    // One stroke of a level-crossing bell: two slightly clashing tones that ring out.
+    bell(isHigh, loudness) {
+      if (!nodes || context.state !== 'running' || !(loudness > 0.01)) return;
+      const now = context.currentTime;
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(0.13 * Math.min(loudness, 1), now + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+      env.connect(nodes.mixBus);
+      [700, 750].forEach((frequency, i, all) => {
+        const osc = context.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.value = frequency * (isHigh ? 1 : 0.94);
+        osc.connect(env);
+        osc.start(now);
+        osc.stop(now + 0.4);
+        if (i === all.length - 1) osc.onended = () => { try { env.disconnect(); } catch { /* already gone */ } };
+      });
+    },
   };
 }
