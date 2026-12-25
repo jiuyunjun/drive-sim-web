@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHaptics, applyRenderQuality, createAdaptiveScaler, getQualityTier, shouldVibrateOnRelease } from '../public/assets/mobile-experience.js';
+import { createHaptics, applyRenderQuality, createAdaptiveScaler, getQualityTier, shouldVibrateOnRelease } from '../../public/assets/mobile-experience.js';
 let time = 1000;
 const pulses = [];
 const h = createHaptics({ vibrate: p => { pulses.push(p); return true; } }, () => time);

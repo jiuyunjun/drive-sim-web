@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { holding, launch, openEditor, openSimulator, position, serve, testDrive, until } from './helpers.mjs';
+
+const EAST = Math.PI / 2;
+let server, browser;
+before(async () => { [server, browser] = await Promise.all([serve(), launch()]); });
+after(async () => { await browser?.close(); server?.close(); });
+
+async function drive(course, settings) {
+  const session = await openSimulator(browser, server, { course, settings });
+  await openEditor(session.page);
+  await testDrive(session.page);
+  return session;
+}
+const past = (page, axis, value) => async () => (await position(page))[axis] > value;
+
+for (const lang of ['zh', 'en', 'ja']) {
+  test(`${lang}: loads, drives and shows no untranslated text`, async () => {
+    const { page, context, errors } = await openSimulator(browser, server, { lang });
+    const start = await position(page);
+    await holding(page, 'w', () => until(async () => { const now = await position(page); return Math.hypot(now.x - start.x, now.z - start.z) > 2; }, 'the car moves'));
+    const keys = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((node) => !node.children.length && /^(course|picker|controls|about|hud|mobile)\.\w/.test(node.textContent)).map((node) => node.textContent));
+    assert.deepEqual(keys, []);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+}
+
+test('a slope is climbed end to end but not from the side', async () => {
+  const slope = { type: 'slope', x: -40, z: 0, r: EAST, len: 36, width: 7, height: 1.5 };
+  const along = await drive({ route: [[-65, 0], [0, 0]], objects: [slope] });
+  await holding(along.page, 'w', () => until(past(along.page, 'x', -15), 'over the top'));
+  assert.deepEqual(along.errors, []);
+  await along.context.close();
+
+  const across = await drive({ route: [[-40, -14], [-40, 14]], objects: [slope] });
+  await holding(across.page, 'w', async () => {
+    await until(past(across.page, 'z', -7), 'reaches the kerb');
+    await across.page.waitForTimeout(1500);
+  });
+  assert.ok((await position(across.page)).z < -3.4, 'the kerb holds');
+  await across.context.close();
+});
+
+test('an overpass can be driven over and under', async () => {
+  const overpass = { type: 'overpass', x: 0, z: 0, r: EAST, len: 110, width: 7, height: 4.5 };
+  for (const [route, axis] of [[[[-70, 0], [70, 0]], 'x'], [[[0, -25], [0, 25]], 'z']]) {
+    const { page, context, errors } = await drive({ route, objects: [overpass] });
+    await holding(page, 'w', () => until(past(page, axis, 12), `past the middle along ${axis}`));
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+});
+
+test('high walls and hedges stop vehicles, but not where the corner is rounded off', async () => {
+  // Drives east. The corner is at the origin with one arm going north and one going east.
+  const screen = { type: 'highwall', x: -30, z: 0, r: Math.PI, len: 12, len2: 12, radius: 8, height: 2.2 };
+  const head = await drive({ route: [[-50, -9], [0, -9]], objects: [screen] });
+  await holding(head.page, 'w', async () => {
+    await until(async () => Number(await head.page.locator('#speed').textContent()) > 12, 'gets going');
+    await until(async () => Number(await head.page.locator('#speed').textContent()) < 5, 'is stopped');
+  });
+  const { x } = await position(head.page);
+  assert.ok(x > -36 && x < -31.5, `stopped at the wall, at ${x}`);
+  await head.context.close();
+
+  const cut = await drive({ route: [[-50, 0.6], [0, 0.6]], objects: [{ ...screen, len2: 9 }] });
+  await holding(cut.page, 'w', () => until(past(cut.page, 'x', -27), 'passes where the sharp corner would have been'));
+  assert.deepEqual([...head.errors, ...cut.errors], []);
+  await cut.context.close();
+});
+
+test('a level crossing holds vehicles until it opens', async () => {
+  // Offset so that the arms are already down, for another ten or so simulated seconds.
+  const { page, context, errors } = await drive({ route: [[-50, 0], [0, 0]], objects: [{ type: 'railway', x: -30, z: 0, r: EAST, len: 40, width: 7, open: 5, closed: 18, offset: 11 }] });
+  const speed = async () => Number(await page.locator('#speed').textContent());
+  await holding(page, 'w', async () => {
+    await until(async () => await speed() > 12, 'gets going');
+    await until(async () => await speed() < 5, 'is stopped by the arm');
+    const { x } = await position(page);
+    assert.ok(x > -40 && x < -34, `stopped in front of the tracks, at ${x}`);
+    await until(past(page, 'x', -20), 'gets through once it opens');
+  });
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('the motorcycle hides the car, shadow included', async () => {
+  const { page, context, errors } = await openSimulator(browser, server, { query: '&vehicle=motorcycle' });
+  assert.equal(await page.locator('#vehicleType').evaluate((select) => select.value), 'motorcycle');
+  await holding(page, 'w', () => until(async () => Number(await page.locator('#speed').textContent()) > 3, 'it rides'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});

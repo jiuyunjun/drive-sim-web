@@ -1,0 +1,20 @@
+{
+  "name": "drive-sim-web",
+  "private": true,
+  "type": "module",
+  "description": "Development tools only. The site itself is the static files in public/.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"tests/unit/*.test.mjs\"",
+    "test:browser": "node --test --test-concurrency=3 \"tests/browser/*.test.mjs\"",
+    "test:firebase": "npx --yes firebase-tools@15 emulators:exec --only auth,firestore --project drive-sim-web \"node --test --test-concurrency=1 tests/firebase/*.test.mjs\"",
+    "build:pages": "node scripts/build-course-pages.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1",
+    "playwright": "^1.66.1"
+  }
+}

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {
-  COURSE_LIMITS, advanceRoute, boxesOverlap, ceilingAt, circleHitsBox, crossingObstacles, crossingState, diffCourses, emptyCourse, groundHeight, nearestSample, overpassColumns, pedestrianState, rampProfile, restingLevel, routeLevels, surfaceAt, getRouteStartPose, isCourseEmpty,
+  COURSE_LIMITS, advanceRoute, boxesOverlap, ceilingAt, circleHitsBox, crossingObstacles, crossingState, diffCourses, emptyCourse, groundHeight, nearestSample, overpassColumns, pedestrianState, rampProfile, restingLevel, routeLevels, screenBoxes, screenFromCorner, screenPath, surfaceAt, getRouteStartPose, isCourseEmpty,
   parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, wallBox,
-} from '../public/assets/course-data.js';
+} from '../../public/assets/course-data.js';
 import { readFileSync } from 'node:fs';
-import { MAP_PLACES, PREFECTURES, REGIONS, filterMaps } from '../public/assets/map-regions.js';
-import { selectTiles, tileRect } from '../public/assets/ground-tiles.js';
+import { MAP_PLACES, PREFECTURES, REGIONS, filterMaps } from '../../public/assets/map-regions.js';
+import { selectTiles, tileRect } from '../../public/assets/ground-tiles.js';
 
 const near = (a, b, tolerance = 0.05) => assert.ok(Math.abs(a - b) <= tolerance, `${a} is not within ${tolerance} of ${b}`);
 
@@ -40,7 +40,7 @@ assert.equal(full.route.length, COURSE_LIMITS.routePoints);
 assert.equal(full.objects.length, COURSE_LIMITS.objects);
 assert.ok(JSON.stringify(full).length <= COURSE_LIMITS.dataChars, `full course is ${JSON.stringify(full).length} chars`);
 
-for (const extra of [{ type: 'railway', len: 119.99, width: 15.99, open: 90, closed: 60, offset: 150 }, { type: 'overpass', len: 249.99, width: 19.99, height: 7.99 }]) {
+for (const extra of [{ type: 'highwall', len: 59.99, len2: 59.99, radius: 19.99, height: 3.99 }, { type: 'railway', len: 119.99, width: 15.99, open: 90, closed: 60, offset: 150 }, { type: 'overpass', len: 249.99, width: 19.99, height: 7.99 }]) {
   const busy = sanitizeCourse({ v: 1, mapId: 'm'.repeat(80), mapWidth: 1000, route: full.route, objects: Array.from({ length: 150 }, () => ({ x: -999.99, z: -999.99, r: -6.28, ...extra })) });
   assert.equal(busy.objects.length, 150);
   assert.ok(JSON.stringify(busy).length <= COURSE_LIMITS.dataChars, `${extra.type}: ${JSON.stringify(busy).length} chars`);
@@ -149,6 +149,21 @@ for (let t = 0; t < 60; t += 0.05) {
   previous = person;
 }
 
+// High walls and hedges with a rounded corner
+const [corner, plain] = sanitizeCourse({ v: 1, mapId: 'm', mapWidth: 100, objects: [{ type: 'highwall', x: 0, z: 0, r: 0, len: 10, len2: 6, radius: 3 }, { type: 'hedge', x: 0, z: 0, r: 0, len: 5, len2: 0.2, radius: 99 }] }).objects;
+assert.deepEqual([screenPath(corner)[0], screenPath(corner).at(-1)], [[10, 0], [0, 6]]);
+assert.deepEqual(screenPath(plain), [[5, 0], [0, 0]], 'a tiny second arm means straight');
+const hits = (object, x, z) => screenBoxes(object).some((box) => circleHitsBox(x, z, 0.2, box));
+assert.ok(hits(corner, 0, 8) && hits(corner, -5, 0), 'one arm ahead, one to the right (-x)');
+assert.ok(!hits(corner, 0, 0), 'the corner itself is cut off');
+assert.ok(hits(corner, -(3 - 3 / Math.SQRT2), 3 - 3 / Math.SQRT2), 'by an arc');
+for (let i = 1; i < screenBoxes(corner).length; i += 1) assert.ok(screenBoxes(corner)[i].halfLength > 0);
+for (const [a, b] of [[{ x: 0, z: 10 }, { x: -6, z: 0 }], [{ x: -6, z: 0 }, { x: 0, z: 10 }]]) {
+  const made = screenFromCorner(a, b, { x: 0, z: 0 });
+  near(made.r, 0, 1e-9);
+  assert.deepEqual([made.len, made.len2], [10, 6], 'the same whichever end comes first');
+}
+
 // Edit history
 const base = { ...emptyCourse('m', 100), route: [[0, 0], [10, 0]], objects: [{ type: 'cone', x: 1, z: 1, r: 0 }, { type: 'cone', x: 2, z: 2, r: 0 }, { type: 'sign', kind: 'stop', x: 5, z: 5, r: 0 }] };
 assert.deepEqual(diffCourses(base, base), { added: {}, removed: {}, moved: 0, routeChanged: false });
@@ -160,7 +175,7 @@ assert.deepEqual(sanitizeCourse({ ...base, base: { id: 'abc', name: 'x'.repeat(9
 assert.equal(sanitizeCourse({ ...base, base: { id: '../x' } }).base, undefined);
 
 // Map picker: every built-in map has a place, and can be found in any language.
-const maps = JSON.parse(readFileSync(new URL('../public/assets/maps/index.json', import.meta.url), 'utf8')).maps;
+const maps = JSON.parse(readFileSync(new URL('../../public/assets/maps/index.json', import.meta.url), 'utf8')).maps;
 assert.deepEqual(Object.keys(MAP_PLACES).sort(), [...maps].sort());
 assert.ok(Object.values(MAP_PLACES).every(({ prefecture }) => REGIONS[PREFECTURES[prefecture].region]));
 assert.equal(filterMaps(maps, { prefecture: 'tokyo' }).length, 2);
