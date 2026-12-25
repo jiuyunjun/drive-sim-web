@@ -39,7 +39,8 @@ export function setupDrivingLayout() {
   const telemetry = [...document.querySelector('#hud .status').children].slice(2, 6);
   const data = fold(copy.data, telemetry);
   const about = fold(copy.about, [panel.querySelector('.aboutSection')]);
-  section.after(tuning, map, help, data, about);
+  const courseEntry = document.createElement('div'); courseEntry.id = 'courseEntry';
+  section.after(courseEntry, tuning, map, help, data, about);
   // Everything scrolls except the start bar, so "Start driving" stays reachable
   // on short phone screens no matter how far the settings folds are opened.
   const scroll = document.createElement('div'); scroll.className = 'panelScroll';

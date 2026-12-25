@@ -21,7 +21,10 @@ A browser-based 3D driving simulator for practicing Japanese driving test course
 - **Driving aids**: left / center / right mirrors, mini map (drag, zoom, click to teleport), turn signals with sound
 - **Tunable feel**: max speed, steering sensitivity, auto-centering, adjustable acceleration curve, volume
 - **Mobile support**: landscape touch controls (swipe steering, throttle / brake / reverse buttons, optional linear throttle lever), haptic road feedback, installable as a PWA
-- **Graphics quality** presets (Low / Medium / High)
+- **Course editor**: draw a route (click or freehand), place Japanese road signs, timed traffic signals, cones, poles, barriers and concrete blocks, then test drive it. Collisions, red lights and missed stops are counted
+- **Community courses**: publish a course with a name, nickname and message, share it by link, like others' courses and rank them by likes (optional Firebase backend, see [Course sharing](#course-sharing))
+- **Graphics quality** presets (Low / Medium / High / Auto) and time of day (day / sunset / night with headlights)
+- **Gamepad support**: left stick steers, RT / LT throttle and brake, A reverses, LB / RB signals, Y view, Start resets
 - **Trilingual UI**: 中文 / English / 日本語, auto-selected from the browser language
 - All settings persist in the browser's local storage
 
@@ -57,12 +60,17 @@ Then open http://localhost:8000/. Three.js `0.180.0` is loaded from unpkg via an
 public/
   index.html               Language router (redirects to /zh/, /en/ or /ja/)
   zh/ en/ ja/index.html    Localized entry pages
+  zh/ en/ ja/courses/      Generated course pages for search engines (do not edit by hand)
   assets/
     app.js                 Scene, vehicle physics, audio, mirrors, mini map, settings
     i18n.js                Translations for all three languages
     car-model.js, corolla-model.js, cb400-model.js   Procedural vehicle models
     mobile-experience.js   Haptics and render-quality helpers
     ui-layout.js, style.css
+    scenery.js, sky.js     Surroundings, road surface detail, sky and time of day
+    course-data.js         Course format, validation, route / collision geometry (pure functions)
+    course-editor.js, course-objects.js, course-mode.js   Editor, 3D objects, driving and dialogs
+    course-service.js      Publishing, listing and likes (Firestore, loaded on demand)
     maps/                  Built-in maps: <name>.webp/.jpg + <name>.json, listed in index.json
   sw.js                    Service worker (PWA)
 scripts/
@@ -85,6 +93,18 @@ scripts/
   "startPose": { "x": 51.6, "z": -82.3, "heading": 0.2758 }
 }
 ```
+
+Finally, add the course name to the lists in the three `index.html` files, register its slug in `scripts/build-course-pages.mjs`, and run `node scripts/build-course-pages.mjs`.
+
+### Course sharing
+
+The site works without a backend; the community list then just says it is not open yet. To enable it, once per Firebase project:
+
+1. Enable **Anonymous** under Authentication → Sign-in method in the Firebase console.
+2. Create the database: `firebase firestore:databases:create "(default)" --location asia-northeast1` (the location cannot be changed later).
+3. Deploy rules and indexes: `firebase deploy --only firestore`. GitHub Actions deploys Hosting only, so repeat this whenever `firestore.rules` changes.
+
+For local work, run `firebase emulators:start --only auth,firestore` (needs Java 21) and open `http://localhost:8000/en/index.html?emulator`. To remove an inappropriate course, delete its document from the `courses` collection in the console.
 
 ### Deployment
 
@@ -113,7 +133,10 @@ The course map images in `public/assets/maps/` are based on publicly available c
 - **驾驶辅助**：左 / 中 / 右后视镜，小地图（拖拽、缩放、点击传送），带提示音的转向灯
 - **手感可调**：最高车速、转向灵敏度、方向盘自动回正、可调加速曲线、音量
 - **移动端支持**：横屏触控操作（滑动转向，油门 / 刹车 / 倒车按钮，可选线性油门拨杆）、路面震动反馈，可作为 PWA 安装
-- **画质档位**：低 / 中 / 高
+- **路线编辑器**：点击或手绘画出路线，放置日本路标、可调时长的信号灯、锥桶、标杆、围挡和水泥墩，随时试驾；自动统计碰撞、闯红灯和停止线未停稳
+- **大家的路线**：给路线命名、署名、留言后发布，用链接分享，可点赞并按点赞数排行（后端为可选的 Firebase，见[路线分享](#路线分享)）
+- **画质档位**：低 / 中 / 高 / 自动，时段可选白天 / 傍晚 / 夜间（自动开车灯）
+- **手柄支持**：左摇杆转向，RT / LT 油门与刹车，A 倒车，LB / RB 转向灯，Y 切换视角，Start 重置
 - **三语界面**：中文 / English / 日本語，按浏览器语言自动切换
 - 所有设置自动保存在浏览器本地
 
@@ -149,18 +172,26 @@ python -m http.server 8000
 public/
   index.html               语言分流入口（跳转到 /zh/、/en/ 或 /ja/）
   zh/ en/ ja/index.html    三种语言的入口页面
+  zh/ en/ ja/courses/      面向搜索引擎的考场页面（脚本生成，不要手改）
   assets/
     app.js                 场景、车辆物理、音效、后视镜、小地图、设置
     i18n.js                三语文案
     car-model.js, corolla-model.js, cb400-model.js   程序化生成的车辆模型
     mobile-experience.js   震动反馈与画质辅助函数
     ui-layout.js, style.css
+    scenery.js, sky.js     周边环境、路面细节、天空与时段
+    course-data.js         路线数据格式、校验、路线与碰撞几何（纯函数）
+    course-editor.js, course-objects.js, course-mode.js   编辑器、3D 物件、路线驾驶与弹窗
+    course-service.js      发布、列表与点赞（Firestore，按需加载）
     maps/                  内置地图：<名称>.webp/.jpg + <名称>.json，在 index.json 中登记
   sw.js                    Service Worker（PWA）
 scripts/
   serve.py                 本地静态服务器
   generate-map-assets.ps1  为新地图生成 .webp 和默认 .json（需要 ImageMagick）
   test-mobile-experience.mjs   单元测试：node scripts/test-mobile-experience.mjs
+  test-course-data.mjs     单元测试：node scripts/test-course-data.mjs
+  build-course-pages.mjs   生成考场页面与 sitemap.xml
+firestore.rules            路线分享的安全规则
 ```
 
 ### 添加内置地图
@@ -170,6 +201,18 @@ scripts/
 3. 在游戏里微调：调整比例，把车停到起点，点击“设为起点”，再点“复制当前 JSON”，粘贴回文件即可。
 
 JSON 格式见上方英文部分示例。
+
+4. 把考场名称加进三个 `index.html` 的路线列表，在 `scripts/build-course-pages.mjs` 里登记 slug，然后运行 `node scripts/build-course-pages.mjs`。
+
+### 路线分享
+
+没有后端时站点照常运行，“大家的路线”只会提示尚未开放。首次开通（每个 Firebase 项目一次）：
+
+1. 在 Firebase 控制台 Authentication → Sign-in method 启用“匿名”登录。
+2. 创建数据库：`firebase firestore:databases:create "(default)" --location asia-northeast1`（地区创建后不能更改）。
+3. 发布规则与索引：`firebase deploy --only firestore`。GitHub Actions 只部署 Hosting，以后修改 `firestore.rules` 也要手动执行这一步。
+
+本地调试：运行 `firebase emulators:start --only auth,firestore`（需要 Java 21），再打开 `http://localhost:8000/zh/index.html?emulator`。要删除不当内容，可在控制台的 `courses` 集合里直接删除文档。
 
 ### 部署
 

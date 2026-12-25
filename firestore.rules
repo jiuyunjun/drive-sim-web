@@ -1,0 +1,79 @@
+rules_version = '2';
+
+// Shared courses. Visitors are anonymous accounts created by the page itself.
+// Limits mirror COURSE_LIMITS in public/assets/course-data.js.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isText(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    match /courses/{courseId} {
+      function likePath() {
+        return /databases/$(database)/documents/courses/$(courseId)/likes/$(request.auth.uid);
+      }
+      function publisherPath() {
+        return /databases/$(database)/documents/publishers/$(request.auth.uid);
+      }
+
+      function isValidCourse() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'author', 'message', 'mapId', 'data', 'uid', 'likes', 'createdAt'])
+          && isText(d.name, 1, 40)
+          && isText(d.author, 0, 20)
+          && isText(d.message, 0, 200)
+          && isText(d.mapId, 1, 80)
+          && isText(d.data, 2, 20000)
+          && d.uid == request.auth.uid
+          && d.likes == 0
+          && d.createdAt == request.time;
+      }
+
+      // Publishing also stamps publishers/{uid}, at most once every 30 seconds.
+      function isWithinPublishRate() {
+        let stamp = getAfter(publisherPath()).data;
+        // Naming the course keeps one stamp from covering a whole batch of them.
+        return stamp.last == request.time && stamp.courseId == courseId
+          && (!exists(publisherPath())
+            || request.time > get(publisherPath()).data.last + duration.value(30, 's'));
+      }
+
+      // The counter moves by one, and only together with the visitor's own like.
+      function isLikeToggle() {
+        let before = resource.data.likes;
+        let after = request.resource.data.likes;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && ((after == before + 1 && !exists(likePath()) && existsAfter(likePath()))
+            || (after == before - 1 && exists(likePath()) && !existsAfter(likePath())));
+      }
+
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
+      allow create: if request.auth != null && isValidCourse() && isWithinPublishRate();
+      allow update: if request.auth != null && isLikeToggle();
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+
+      match /likes/{uid} {
+        function likesBefore() {
+          return get(/databases/$(database)/documents/courses/$(courseId)).data.likes;
+        }
+        function likesAfter() {
+          return getAfter(/databases/$(database)/documents/courses/$(courseId)).data.likes;
+        }
+        allow get: if request.auth != null && request.auth.uid == uid;
+        allow create: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time
+          && likesAfter() == likesBefore() + 1;
+        allow delete: if request.auth != null && request.auth.uid == uid
+          && likesAfter() == likesBefore() - 1;
+      }
+    }
+
+    match /publishers/{uid} {
+      allow write: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['last', 'courseId'])
+        && request.resource.data.last == request.time;
+    }
+  }
+}

@@ -3,7 +3,7 @@
 ## 项目概况
 
 - 项目名称：`drive-sim-web`
-- 当前形态：纯前端静态页面，站点入口位于 `public/`
+- 当前形态：纯前端静态页面，站点入口位于 `public/`；唯一的可选后端是路线分享用的 Firestore，未开通时站点必须照常可用
 - 运行方式：通过本地静态文件服务器启动，不要直接双击 `index.html`
 - 3D 依赖来源：`index.html` 中通过 `importmap` 从 `unpkg` 加载 `three` 与附加模块
 
@@ -57,6 +57,9 @@ http://localhost:8000/
 - `public/assets/app.js`：Three.js 场景、车辆控制、音效、后视镜、小地图、设置持久化
 - `public/assets/i18n.js`：三语文案与页面翻译逻辑
 - `public/assets/style.css`：界面样式
+- `public/assets/course-*.js`、`course.css`：路线编辑、路线驾驶、发布与社区；数据格式和校验集中在 `course-data.js`，修改上限时要同步 `firestore.rules`
+- `public/{zh,en,ja}/courses/`、`public/sitemap.xml`：由 `scripts/build-course-pages.mjs` 生成，不要手改；新增地图或改名后重新运行
+- `public/sw.js`：新增或删除 `assets/` 下的脚本、样式时，同步更新缓存清单并递增版本号
 - `public/assets/maps/`：内置地图资源与同名 JSON 配置
 - `start.bat`：本地启动辅助脚本
 

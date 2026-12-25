@@ -127,6 +127,13 @@ foreach ($jpgFile in $jpgFiles) {
     $didWork = $true
   }
 
+  # Small picture for the course pages and the community list.
+  $thumbWebpPath = Join-Path $mapsDir ($baseName + '.thumb.webp')
+  if (-not (Test-Path $thumbWebpPath)) {
+    & magick $jpgFile.FullName -resize '1200x>' -quality 72 $thumbWebpPath
+    $didWork = $true
+  }
+
   if (-not (Test-Path $jsonPath)) {
     $config = Get-DefaultMapConfig -ImagePath $jpgFile.FullName
     $jsonContent = Build-MapJsonContent `

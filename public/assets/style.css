@@ -1995,11 +1995,12 @@ body.bike-cockpit #wheelHud { display: none; }
 
 /* Driving workspace: compact setup, persistent view controls, quiet telemetry. */
 .insetCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.mirrorPane .insetCanvas { transform: scaleX(-1); }
 .mirrorPane, #miniMap { isolation: isolate; overflow: hidden; background: #14212a; border: 2px solid #b4c8d6; }
 .mirrorLabel, .miniMapLabel, .miniMapHint, #miniMapClose { z-index: 1; }
 #miniMap::after, .mirrorPane::after { pointer-events: none; }
 #ui { gap: 10px; max-width: calc(100vw - 32px); }
-#collapsedQuickActions, #ui.collapsed #collapsedQuickActions { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #14202eef; border: 1px solid #ffffff20; max-width: 360px; }
+#collapsedQuickActions, #ui.collapsed #collapsedQuickActions { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #14202eef; border: 1px solid #ffffff20; max-width: max(250px, min(440px, calc(50vw - 265px))); }
 .quickViewBtn { border-radius: 10px; box-shadow: none; background: transparent; font-size: 12px; padding: 8px 10px; }
 .quickViewBtn.is-active { background: #26546e; border-color: #75c9ed; }
 .cycleView { display: none; }

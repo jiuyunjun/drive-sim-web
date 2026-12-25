@@ -42,7 +42,9 @@
     gtag('js', new Date());
     gtag('config', 'G-03R8H6QX5F');
   </script>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="stylesheet" href="../assets/style.css" />
+  <link rel="stylesheet" href="../assets/course.css" />
   <script type="importmap">
     {
       "imports": {
@@ -51,6 +53,9 @@
       }
     }
   </script>
+  <link rel="modulepreload" href="https://unpkg.com/three@0.180.0/build/three.module.js" crossorigin />
+  <link rel="modulepreload" href="https://unpkg.com/three@0.180.0/build/three.core.js" crossorigin />
+  <link rel="modulepreload" href="../assets/app.js" />
 </head>
 <body>
   <div id="ui">
@@ -137,6 +142,14 @@
           </label>
         </div>
         <div class="controlGrid">
+          <label class="control-field span-12">
+            <span data-i18n="controls.timeOfDay">时段</span>
+            <select id="timeOfDay">
+              <option value="day" data-i18n="controls.timeDay">白天</option>
+              <option value="sunset" data-i18n="controls.timeSunset">傍晚</option>
+              <option value="night" data-i18n="controls.timeNight">夜间 · 自动开启车灯</option>
+            </select>
+          </label>
           <label class="control-field span-12">
             <span data-i18n="controls.renderQuality">画质（车辆与场景）</span>
             <select id="renderQuality">
@@ -257,8 +270,13 @@
           <summary data-i18n="about.faqQ4">支持哪些车辆类型？</summary>
           <p data-i18n="about.faqA4">目前支持轿车（卡罗拉）和摩托车两种车型，可以在车型菜单中切换，感受不同的转向手感。</p>
         </details>
+        <details class="faqItem">
+          <summary data-i18n="about.faqQ5">可以自己设计路线并分享吗？</summary>
+          <p data-i18n="about.faqA5">可以。用“画路线”在地图上画出行驶路线，放置路标、信号灯、锥桶和围挡，试驾后即可命名、留言并发布。其他人能直接驾驶、点赞，路线会按点赞数排行。</p>
+        </details>
         <nav class="footerNav" aria-label="Site navigation">
           <a href="../index.html" data-i18n="nav.home">首页</a>
+          <a href="./courses/" data-i18n="nav.courses">全部考场路线</a>
           <a href="../ja/index.html">日本語</a>
           <a href="../en/index.html">English</a>
         </nav>
@@ -424,6 +442,8 @@
       "operatingSystem": "Web",
       "inLanguage": "zh-CN",
       "url": "https://drive.lazydoglab.com/zh/index.html",
+      "image": "https://drive.lazydoglab.com/assets/og-image.jpg",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "JPY" },
       "description": "收录 27 个日本驾照考试场路线的免费 3D 网页驾驶模拟器，支持轿车与摩托车、自定义地图上传和手机触控操作。"
     }
   </script>
@@ -451,6 +471,11 @@
           "@type": "Question",
           "name": "支持哪些车辆类型？",
           "acceptedAnswer": { "@type": "Answer", "text": "目前支持轿车（卡罗拉）和摩托车两种车型，可以在车型菜单中切换，感受不同的转向手感。" }
+        },
+        {
+          "@type": "Question",
+          "name": "可以自己设计路线并分享吗？",
+          "acceptedAnswer": { "@type": "Answer", "text": "可以。用“画路线”在地图上画出行驶路线，放置路标、信号灯、锥桶和围挡，试驾后即可命名、留言并发布。其他人能直接驾驶、点赞，路线会按点赞数排行。" }
         }
       ]
     }

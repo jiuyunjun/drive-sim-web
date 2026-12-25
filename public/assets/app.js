@@ -8,7 +8,10 @@ import { applyPageTranslations, t } from './i18n.js';
 import { buildCar } from './car-model.js';
 import { collectBoundaries, mergeStaticMeshes } from './mesh-merge.js';
 import { createDrivingAudio } from './audio-engine.js';
-import { createSky, SKY_HORIZON_COLOR } from './sky.js';
+import { createSky, DAYLIGHT, SKY_HORIZON_COLOR } from './sky.js';
+import { createScenery } from './scenery.js';
+import { createGamepad } from './gamepad.js';
+import { createCourseMode } from './course-mode.js';
 
 applyPageTranslations(document);
 setupDrivingLayout();
@@ -36,6 +39,8 @@ const adaptiveScaler = createAdaptiveScaler();
 const haptics = createHaptics(navigator, () => performance.now());
 
 const scene = new THREE.Scene();
+// Created last, once everything it drives exists.
+let courseMode = null;
 // Fog and the fallback background share the sky's horizon colour so distance fades into it.
 scene.background = new THREE.Color(SKY_HORIZON_COLOR);
 scene.fog = new THREE.Fog(SKY_HORIZON_COLOR, 90, 220);
@@ -87,21 +92,20 @@ sun.shadow.camera.top = 60;
 sun.shadow.camera.bottom = -60;
 scene.add(sun, sun.target);
 const SUN_OFFSET = sun.position.clone();
-const SHADOW_HALF_EXTENT = 10;
+// Tight around the vehicle, unless there are cones and signs whose shadows should not pop in.
+const SHADOW_HALF_EXTENT = { vehicle: 10, course: 20 };
 updateSunShadowBounds();
 
 // The cabin shuts out most of the sky; without this the dashboard glows.
 const ENVIRONMENT_INTENSITY = Object.freeze({ exterior: 0.45, cockpit: 0.18 });
 const sky = createSky(THREE, { sunDirection: SUN_OFFSET, lowDetail: isTouchPerf });
 scene.add(sky.mesh);
-try {
-  // Image-based light for the vehicle's paint, chrome and glass. The ground is Lambert
-  // and ignores it, so the map stays exactly as bright as before.
-  scene.environment = sky.bakeEnvironment(renderer);
-  scene.environmentIntensity = ENVIRONMENT_INTENSITY.exterior;
-} catch (error) {
-  console.warn('Sky environment bake failed; continuing without reflections:', error);
-}
+const scenery = createScenery(THREE, mergeGeometries, {
+  lowDetail: isTouchPerf,
+  anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+});
+scene.add(scenery.group);
+const gamepad = createGamepad(navigator);
 
 const speedVignetteEl = document.getElementById('speedVignette');
 const speedBlurEl = document.getElementById('speedBlur');
@@ -370,6 +374,7 @@ function loadSettings() {
 function saveSettings() {
   const settings = {
     renderQuality: state.renderQuality,
+    timeOfDay: state.timeOfDay,
     hapticEnabled: state.hapticEnabled,
     maxSpeed: state.maxSpeed,
     masterVolume: state.masterVolume,
@@ -598,7 +603,8 @@ function playIndicatorClick(isAccent = true) {
 }
 
 function updateSunShadowBounds() {
-  const half = SHADOW_HALF_EXTENT;
+  const half = courseMode?.hasCourse && !isTouchPerf ? SHADOW_HALF_EXTENT.course : SHADOW_HALF_EXTENT.vehicle;
+  if (sun.shadow.camera.right === half) return;
   sun.shadow.camera.left = -half;
   sun.shadow.camera.right = half;
   sun.shadow.camera.top = half;
@@ -629,7 +635,8 @@ function updateGroundGeometry(widthMeters) {
 
   groundMesh.geometry.dispose();
   groundMesh.geometry = new THREE.PlaneGeometry(groundSize.width, groundSize.height);
-  updateSunShadowBounds();
+  scenery.layout(groundSize.width, groundSize.height);
+  courseMode?.onMapResized(groundSize.width);
 }
 
 function applyGroundTexture(texture, widthMeters, heightMeters) {
@@ -647,6 +654,7 @@ function applyGroundTexture(texture, widthMeters, heightMeters) {
     // Lambert: the map is a flat drawing, so a full PBR shader on every ground pixel
     // buys nothing, and Lambert stays out of the environment lighting.
     const material = new THREE.MeshLambertMaterial({ map: texture });
+    scenery.enhanceGround(material);
 
     groundMesh = new THREE.Mesh(geometry, material);
     groundMesh.rotation.x = -Math.PI / 2;
@@ -872,6 +880,17 @@ function syncMapPresetControl(mapId) {
   mapPresetEl.value = mapId;
 }
 
+// The page lists every course with its name in the page's language; reuse those.
+const mapLabels = new Map(Array.from(document.querySelectorAll('.courseList a[href^="?map="]'), (link) => [
+  new URLSearchParams(link.getAttribute('href')).get('map'),
+  link.firstChild.textContent.trim(),
+]));
+
+function getMapLabel(mapId) {
+  if (mapId === 'custom') return t('option.custom');
+  return mapLabels.get(mapId) || mapId;
+}
+
 function populateMapPresetOptions() {
   if (!mapPresetEl) return;
 
@@ -879,7 +898,7 @@ function populateMapPresetOptions() {
   availableMaps.forEach((mapName) => {
     const option = document.createElement('option');
     option.value = mapName;
-    option.textContent = mapName;
+    option.textContent = getMapLabel(mapName);
     mapPresetEl.append(option);
   });
 
@@ -945,7 +964,14 @@ function handleDiscreteControlAction(action) {
   if (action === 'signal-right') setTurnSignal('right');
 }
 
+// Typing in a field, a dialog or the course editor must not drive the car.
+function isDrivingKeyEvent(event) {
+  return !courseMode?.editor.isOpen
+    && !(event.target instanceof Element && event.target.closest('dialog, textarea, input[type="text"], input[type="number"]'));
+}
+
 window.addEventListener('keydown', (event) => {
+  if (!isDrivingKeyEvent(event) || event.ctrlKey || event.metaKey || event.altKey) return;
   const key = event.key.toLowerCase();
   if (browserControlKeys.has(key)) event.preventDefault();
   void ensureAudioRunning();
@@ -1369,6 +1395,7 @@ const state = {
   hapticEnabled: persistedSettings?.hapticEnabled !== undefined
     ? Boolean(persistedSettings.hapticEnabled)
     : persistedSettings?.hapticMode !== 'off',
+  timeOfDay: Object.hasOwn(DAYLIGHT, persistedSettings?.timeOfDay ?? '') ? persistedSettings.timeOfDay : 'day',
   vehicleType: persistedSettings?.vehicleType === 'motorcycle' ? 'motorcycle' : 'sedan',
   view: 'follow',
   uiCollapsed: false,
@@ -1390,6 +1417,8 @@ const state = {
   mapImageDataUrl: persistedSettings?.mapImageDataUrl || null,
   currentMapImage: typeof persistedSettings?.currentMapImage === 'string' ? persistedSettings.currentMapImage : '',
   startPose: getDefaultStartPose(),
+  // Set while driving a course that has a route: its start wins over the map's.
+  courseStartPose: null,
   miniMapExpanded: false,
   miniMapZoom: 1,
   miniMapPanX: 0,
@@ -1668,7 +1697,7 @@ function setVehicleType(nextVehicleType) {
 function setView(nextView) {
   state.view = nextView;
   document.body.dataset.view = nextView;
-  scene.environmentIntensity = nextView === 'cockpit' ? ENVIRONMENT_INTENSITY.cockpit : ENVIRONMENT_INTENSITY.exterior;
+  updateEnvironmentIntensity();
   camera.userData.carMirrorInterval = nextView === 'cockpit' ? (isTouchPerf ? 33 : 0) : 250;
   document.body.classList.toggle('sedan-cockpit', nextView === 'cockpit' && state.vehicleType === 'sedan');
   document.body.classList.toggle('bike-cockpit', nextView === 'cockpit' && state.vehicleType === 'motorcycle');
@@ -1716,8 +1745,9 @@ function toggleView() {
 }
 
 function placeCarAtStart() {
-  car.position.set(state.startPose.x, 0, state.startPose.z);
-  state.heading = state.startPose.heading;
+  const pose = state.courseStartPose ?? state.startPose;
+  car.position.set(pose.x, 0, pose.z);
+  state.heading = pose.heading;
   clampCarInsideMap();
   car.rotation.y = state.heading;
 }
@@ -1834,6 +1864,7 @@ function teleportCarTo(x, z) {
 
 function resetCar() {
   placeCarAtStart();
+  courseMode?.restart();
   state.speed = 0;
   state.steer = 0;
   state.steeringWheelAngle = 0;
@@ -1987,12 +2018,14 @@ function updateCar(dt) {
     dt
   );
 
+  const pad = dt > 0 ? gamepad.poll() : null;
+  pad?.pressed.forEach(handleDiscreteControlAction);
   const forward = keys.has('w') || keys.has('arrowup');
-  const backward = keys.has('s') || keys.has('arrowdown');
+  const backward = keys.has('s') || keys.has('arrowdown') || Boolean(pad?.reverse);
   const left = keys.has('a') || keys.has('arrowleft');
   const right = keys.has('d') || keys.has('arrowright');
-  const brakePedal = keys.has(' ');
-  const touchThrottle = mobileThrottleEnabled ? state.mobileThrottleLeverValue : 0;
+  const brakePedal = keys.has(' ') || (pad?.brake ?? 0) > 0.95;
+  const touchThrottle = Math.max(mobileThrottleEnabled ? state.mobileThrottleLeverValue : 0, pad?.throttle ?? 0);
   // Asking for the opposite direction while still rolling is a brake first; the
   // vehicle only starts the other way once it has all but stopped.
   const forwardBrakes = (forward || touchThrottle > 0.05) && state.speed < -0.3;
@@ -2001,7 +2034,7 @@ function updateCar(dt) {
   const reverseTarget = brakePedal || backwardBrakes ? 0 : (backward ? 1 : 0);
   // Brake pressure builds over about a tenth of a second instead of arriving all at
   // once, which is what lets you roll up to a stop line without a lurch.
-  const brakeTarget = brakePedal ? 1 : (forwardBrakes || backwardBrakes) ? 0.75 : 0;
+  const brakeTarget = brakePedal ? 1 : Math.max((forwardBrakes || backwardBrakes) ? 0.75 : 0, pad?.brake ?? 0);
   state.brakeInput = THREE.MathUtils.damp(state.brakeInput, brakeTarget, brakeTarget > state.brakeInput ? 9 : 16, dt);
   if (brakeTarget === 0 && state.brakeInput < 0.01) state.brakeInput = 0;
   const speedBeforeStep = state.speed;
@@ -2095,6 +2128,13 @@ function updateCar(dt) {
       state.steeringWheelAngle,
       state.touchSteerTargetAngle,
       MOBILE_STEER_FOLLOW_SPEED,
+      dt
+    );
+  } else if (pad?.steer) {
+    state.steeringWheelAngle = THREE.MathUtils.damp(
+      state.steeringWheelAngle,
+      THREE.MathUtils.clamp(-pad.steer * state.steeringSensitivity, -1, 1) * STEERING_WHEEL_MAX,
+      8,
       dt
     );
   } else {
@@ -2304,11 +2344,9 @@ function renderMirrorPane(container, cameraRef, side) {
   if (rect.width < 2 || rect.height < 2) return;
 
   cameraRef.aspect = rect.width / rect.height;
+  // The left-right flip of a real mirror is done in CSS: flipping the projection instead
+  // reverses triangle winding, and the road would be culled as a back face.
   cameraRef.updateProjectionMatrix();
-  if (side === 'center') {
-    cameraRef.projectionMatrix.elements[0] *= -1;
-    cameraRef.projectionMatrixInverse.copy(cameraRef.projectionMatrix).invert();
-  }
   updateMirrorCamera(cameraRef, side);
 
   renderInset(container, scene, cameraRef);
@@ -2373,7 +2411,7 @@ function renderMiniMap() {
   lastMiniMapRender = now;
 
   updateMiniMapCamera();
-  renderInset(miniMapEl, scene, miniMapCamera);
+  renderOverview(() => renderInset(miniMapEl, scene, miniMapCamera));
 }
 
 function handleMiniMapClick(event) {
@@ -2488,7 +2526,7 @@ miniMapEl.addEventListener('contextmenu', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && state.miniMapExpanded) {
+  if (event.key === 'Escape' && state.miniMapExpanded && isDrivingKeyEvent(event)) {
     setMiniMapExpanded(false);
   }
 });
@@ -2496,11 +2534,9 @@ window.addEventListener('keydown', (event) => {
 document.getElementById('viewBtn').addEventListener('click', toggleView);
 document.getElementById('resetBtn').addEventListener('click', resetCar);
 setSpawnBtnEl.addEventListener('click', () => {
-  state.startPose = {
-    x: car.position.x,
-    z: car.position.z,
-    heading: state.heading,
-  };
+  const pose = { x: car.position.x, z: car.position.z, heading: state.heading };
+  if (state.courseStartPose) state.courseStartPose = pose;
+  else state.startPose = pose;
   saveSettings();
 });
 copyMapJsonBtnEl?.addEventListener('click', handleCopyMapJson);
@@ -2715,6 +2751,7 @@ async function applyMapSource(src, shouldReset = true) {
 
     updateLoadingStatus(t('loading.applying'), 0.94);
     texture.needsUpdate = true;
+    courseMode?.onMapChanged(state.selectedMapId);
     applyGroundTexture(texture, requestedWidth, heightMeters);
     updateLoadingStatus(t('loading.ready'), 1);
 
@@ -2858,6 +2895,7 @@ function applyQualitySettings() {
   // Auto starts from the resolution this kind of device gets by default, then adapts.
   const devicePixelRatio = isAuto && isTouchPerf ? Math.min(window.devicePixelRatio, 1.25) : window.devicePixelRatio;
   applyRenderQuality(renderer, quality, devicePixelRatio, isAuto ? adaptiveScaler.scale : 1);
+  scenery.setQuality(quality);
 
   const shadowSize = Math.min(getQualityTier(quality).shadowMap, isTouchPerf ? 1024 : 2048, renderer.capabilities.maxTextureSize);
   if (sun.shadow.mapSize.x !== shadowSize) {
@@ -2875,6 +2913,70 @@ renderQualityEl.addEventListener('change', () => {
   state.renderQuality = renderQualityEl.value;
   adaptiveScaler.reset();
   applyQualitySettings();
+  saveSettings();
+});
+
+// Only lit at night: every spotlight costs each lit pixel, and by day it would not show.
+const headlights = [-0.62, 0.62].map((x) => {
+  const light = new THREE.SpotLight(0xfff0d4, 0, 60, 0.5, 0.75, 1.15);
+  light.position.set(x, 0.78, 1.9);
+  light.target.position.set(x * 2.2, -0.6, 16);
+  light.visible = false;
+  car.add(light, light.target);
+  return light;
+});
+
+function updateEnvironmentIntensity() {
+  const base = state.view === 'cockpit' ? ENVIRONMENT_INTENSITY.cockpit : ENVIRONMENT_INTENSITY.exterior;
+  scene.environmentIntensity = base * DAYLIGHT[state.timeOfDay].environment;
+}
+
+function setAmbient({ ambient: [skyColor, groundColor, intensity] }) {
+  hemiLight.color.set(skyColor);
+  hemiLight.groundColor.set(groundColor);
+  hemiLight.intensity = intensity;
+}
+
+// Seen from above the map is a map: always lit well enough to read, without tree tops.
+function renderOverview(render) {
+  const isDark = state.timeOfDay !== 'day';
+  scenery.setOverview(true);
+  if (isDark) setAmbient(DAYLIGHT.day);
+  render();
+  if (isDark) setAmbient(DAYLIGHT[state.timeOfDay]);
+  scenery.setOverview(false);
+}
+
+function applyTimeOfDay() {
+  const preset = DAYLIGHT[state.timeOfDay];
+  SUN_OFFSET.fromArray(preset.sun);
+  sun.color.set(preset.sunColor);
+  sun.intensity = preset.sunIntensity;
+  setAmbient(preset);
+  scene.fog.color.set(preset.sky.horizon);
+  scene.background.set(preset.sky.horizon);
+  sky.setPreset(preset);
+  headlights.forEach((light) => {
+    light.visible = preset.headlights;
+    light.intensity = preset.headlights ? 300 : 0;
+  });
+  try {
+    // Image-based light for the vehicle's paint, chrome and glass. The ground is Lambert
+    // and ignores it, so the map keeps the brightness the lights give it.
+    scene.environment = sky.bakeEnvironment(renderer);
+  } catch (error) {
+    console.warn('Sky environment bake failed; continuing without reflections:', error);
+  }
+  updateEnvironmentIntensity();
+  shadowMapDirty = true;
+}
+
+const timeOfDayEl = document.getElementById('timeOfDay');
+timeOfDayEl.value = state.timeOfDay;
+applyTimeOfDay();
+timeOfDayEl.addEventListener('change', () => {
+  state.timeOfDay = timeOfDayEl.value;
+  applyTimeOfDay();
   saveSettings();
 });
 const hapticTestEl = document.getElementById('hapticTest');
@@ -2926,6 +3028,51 @@ syncMobileLinearThrottleInvertControl(state.mobileLinearThrottleInvert);
 syncVehicleTypeControl(state.vehicleType);
 state.maxSpeed = Number(maxSpeedEl.value);
 
+courseMode = createCourseMode(THREE, mergeGeometries, {
+  scene,
+  hudParent: uiEl,
+  menuParent: document.getElementById('courseEntry'),
+  quickParent: document.getElementById('collapsedQuickActions'),
+  getMap: () => ({
+    id: state.selectedMapId,
+    label: getMapLabel(state.selectedMapId),
+    width: groundSize.width,
+    height: groundSize.height,
+    isBuiltIn: availableMaps.includes(state.selectedMapId),
+  }),
+  mapIds: () => availableMaps,
+  mapLabel: getMapLabel,
+  thumbnailUrl: (mapId) => new URL(`${encodeURIComponent(mapId)}.thumb.webp`, MAPS_BASE_URL).href,
+  loadMap: (mapId) => (availableMaps.includes(mapId) ? loadBuiltInMap(mapId) : Promise.resolve()),
+  setMapWidth: updateMapWidth,
+  getVehicle: () => ({ x: car.position.x, z: car.position.z, heading: state.heading, speed: state.speed, type: state.vehicleType }),
+  setVehicle(pose, speed) {
+    car.position.set(pose.x, 0, pose.z);
+    state.heading = pose.heading;
+    car.rotation.y = pose.heading;
+    state.speed = speed;
+    state.throttleInput = 0;
+  },
+  setStartPose(pose) {
+    state.courseStartPose = pose;
+    updateSunShadowBounds();
+    shadowMapDirty = true;
+  },
+  resetVehicle: resetCar,
+  pause: () => {
+    state.speed = 0;
+    if (state.miniMapExpanded) setMiniMapExpanded(false);
+    document.dispatchEvent(new Event('drivingpause'));
+  },
+  closeMenu: () => setUiCollapsed(true),
+  onFault: () => {
+    triggerMobileVibration([40, 30, 60], 4);
+    playIndicatorClick(true);
+  },
+  copyText: copyTextToClipboard,
+  track: trackAnalyticsEvent,
+});
+
 resetCar();
 setView('follow');
 setVehicleType(state.vehicleType);
@@ -2937,11 +3084,20 @@ startPlaytimeHeartbeat();
 async function initializeMaps() {
   try {
     await loadMapCatalog();
+    const sharedId = new URLSearchParams(window.location.search).get('course');
+    const shared = sharedId ? await courseMode.fetchShared(sharedId) : null;
+    if (shared && availableMaps.includes(shared.course.mapId)) {
+      await loadBuiltInMap(shared.course.mapId, false);
+      await courseMode.driveShared(shared);
+      return;
+    }
     // Course links on the page use ?map=<name> to open a specific built-in map.
     const requestedMapId = new URLSearchParams(window.location.search).get('map');
     if (requestedMapId && availableMaps.includes(requestedMapId)) {
       state.selectedMapId = requestedMapId;
     }
+    const requestedVehicle = new URLSearchParams(window.location.search).get('vehicle');
+    if (requestedVehicle === 'sedan' || requestedVehicle === 'motorcycle') setVehicleType(requestedVehicle);
     if (state.selectedMapId === 'custom' && state.mapImageDataUrl) {
       syncMapPresetControl('custom');
       await applyMapSource(state.mapImageDataUrl, false);
@@ -2986,7 +3142,7 @@ function animate() {
   const elapsed = clock.getDelta();
   if (document.hidden) return;
   const now = performance.now();
-  const paused = isTouchPerf && (!state.uiCollapsed || state.miniMapExpanded || document.body.classList.contains('mobile-portrait'));
+  const paused = isTouchPerf && !courseMode.editor.isOpen && (!state.uiCollapsed || state.miniMapExpanded || document.body.classList.contains('mobile-portrait'));
   if (paused && now - lastPausedRender < 100) return;
   lastPausedRender = now;
   if (state.renderQuality === 'auto' && !paused && adaptiveScaler.sample(now - lastFrameAt) !== null) {
@@ -2994,8 +3150,19 @@ function animate() {
   }
   lastFrameAt = now;
   frameIndex += 1;
+  if (courseMode.editor.isOpen) {
+    courseMode.editor.frame();
+    car.visible = false;
+    renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+    renderer.setScissorTest(false);
+    renderOverview(() => renderer.render(scene, courseMode.editor.camera));
+    car.visible = true;
+    return;
+  }
   const dt = paused ? 0 : Math.min(elapsed, 0.05);
+  const poseBefore = { x: car.position.x, z: car.position.z, heading: state.heading };
   updateCar(dt);
+  if (courseMode.step(dt, poseBefore)) shadowMapDirty = true;
   updateTurnSignal(dt);
   updateEngineAudio();
   if (!paused && isTouchPerf && document.hasFocus()) haptics.road(state.speed);

@@ -42,7 +42,9 @@
     gtag('js', new Date());
     gtag('config', 'G-03R8H6QX5F');
   </script>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
   <link rel="stylesheet" href="../assets/style.css" />
+  <link rel="stylesheet" href="../assets/course.css" />
   <script type="importmap">
     {
       "imports": {
@@ -51,6 +53,9 @@
       }
     }
   </script>
+  <link rel="modulepreload" href="https://unpkg.com/three@0.180.0/build/three.module.js" crossorigin />
+  <link rel="modulepreload" href="https://unpkg.com/three@0.180.0/build/three.core.js" crossorigin />
+  <link rel="modulepreload" href="../assets/app.js" />
 </head>
 <body>
   <div id="ui">
@@ -137,6 +142,14 @@
           </label>
         </div>
         <div class="controlGrid">
+          <label class="control-field span-12">
+            <span data-i18n="controls.timeOfDay">時間帯</span>
+            <select id="timeOfDay">
+              <option value="day" data-i18n="controls.timeDay">昼</option>
+              <option value="sunset" data-i18n="controls.timeSunset">夕方</option>
+              <option value="night" data-i18n="controls.timeNight">夜 · ヘッドライト点灯</option>
+            </select>
+          </label>
           <label class="control-field span-12">
             <span data-i18n="controls.renderQuality">画質（車両・シーン）</span>
             <select id="renderQuality">
@@ -257,8 +270,13 @@
           <summary data-i18n="about.faqQ4">対応している車種は何ですか？</summary>
           <p data-i18n="about.faqA4">現在はセダン（カローラ）とバイクに対応しています。車種メニューで切り替えて、それぞれの操舵感覚を試せます。</p>
         </details>
+        <details class="faqItem">
+          <summary data-i18n="about.faqQ5">自分でコースを作って共有できますか？</summary>
+          <p data-i18n="about.faqA5">できます。「コースを作る」でマップ上にルートを描き、標識・信号機・コーン・バリケードを配置できます。試走したら名前とメッセージを付けて公開。ほかの人が走ったり「いいね」したりでき、いいね順に並びます。</p>
+        </details>
         <nav class="footerNav" aria-label="Site navigation">
           <a href="../index.html" data-i18n="nav.home">ホーム</a>
+          <a href="./courses/" data-i18n="nav.courses">コース一覧</a>
           <a href="../en/index.html">English</a>
           <a href="../zh/index.html">中文</a>
         </nav>
@@ -424,6 +442,8 @@
       "operatingSystem": "Web",
       "inLanguage": "ja",
       "url": "https://drive.lazydoglab.com/ja/index.html",
+      "image": "https://drive.lazydoglab.com/assets/og-image.jpg",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "JPY" },
       "description": "全国27か所の運転免許試験場・免許センターのコースを収録した無料の3Dブラウザ運転シミュレーター。四輪・バイク対応、地図アップロード対応。"
     }
   </script>
@@ -451,6 +471,11 @@
           "@type": "Question",
           "name": "対応している車種は何ですか？",
           "acceptedAnswer": { "@type": "Answer", "text": "現在はセダン（カローラ）とバイクに対応しています。車種メニューで切り替えて、それぞれの操舵感覚を試せます。" }
+        },
+        {
+          "@type": "Question",
+          "name": "自分でコースを作って共有できますか？",
+          "acceptedAnswer": { "@type": "Answer", "text": "できます。「コースを作る」でマップ上にルートを描き、標識・信号機・コーン・バリケードを配置できます。試走したら名前とメッセージを付けて公開。ほかの人が走ったり「いいね」したりでき、いいね順に並びます。" }
         }
       ]
     }

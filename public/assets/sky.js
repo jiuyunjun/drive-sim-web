@@ -22,6 +22,9 @@ uniform vec3 uHorizon;
 uniform vec3 uGround;
 uniform float uTime;
 uniform float uEnv;
+uniform vec3 uCloudLit;
+uniform vec3 uCloudShade;
+uniform float uStars;
 varying vec3 vDir;
 
 float hash(vec2 p) {
@@ -54,13 +57,20 @@ void main() {
   // Aureole: broad haze glow plus a tight halo round the sun.
   col += uSunColor * (0.10 * pow(toSun, 6.0) + 0.35 * pow(toSun, 90.0));
 
+  if (uStars > 0.0 && h > 0.0) {
+    vec2 cell = dir.xz / (h + 0.35) * 90.0;
+    vec2 id = floor(cell), at = fract(cell) - 0.5;
+    float bright = hash(id + 3.7);
+    col += uStars * step(0.985, bright) * smoothstep(0.16, 0.0, length(at)) * smoothstep(0.02, 0.35, h);
+  }
+
   if (h > 0.0) {
     // Project onto a flat cloud layer; the offset keeps the horizon from stretching to infinity.
     vec2 uv = dir.xz / (h + 0.14) * 1.25 + uTime * vec2(0.006, 0.002);
     float cover = smoothstep(0.50, 0.74, fbm(uv));
     // Sample density a step toward the sun: thick cloud in that direction means a shaded underside.
     float shade = fbm(uv + uSunDir.xz * 0.22);
-    vec3 cloud = mix(vec3(1.0, 0.99, 0.96), vec3(0.62, 0.70, 0.80), smoothstep(0.42, 0.78, shade));
+    vec3 cloud = mix(uCloudLit, uCloudShade, smoothstep(0.42, 0.78, shade));
     cloud += uSunColor * 0.25 * pow(toSun, 5.0);
     // Far cloud melts into the horizon colour instead of aliasing.
     col = mix(col, cloud, cover * smoothstep(0.015, 0.2, h));
@@ -80,6 +90,26 @@ void main() {
 
 export const SKY_HORIZON_COLOR = 0xb9dcf7;
 
+// Sky and light for each time of day. `sun` is the light's offset from the vehicle: only
+// its direction matters, and its length keeps the vehicle inside the shadow camera.
+export const DAYLIGHT = Object.freeze({
+  day: {
+    sun: [20, 40, 10], sunColor: 0xffffff, sunIntensity: 1.35,
+    ambient: [0xffffff, 0x4b5c66, 1.35], environment: 1, headlights: false,
+    sky: { glow: 0xfff1d6, zenith: 0x3f86d6, horizon: SKY_HORIZON_COLOR, ground: 0x9aa7ad, cloudLit: 0xfffefb, cloudShade: 0xcfdae8, stars: 0 },
+  },
+  sunset: {
+    sun: [-36, 15, 24], sunColor: 0xffb877, sunIntensity: 2.3,
+    ambient: [0xd3cfe6, 0x6b5a50, 1.05], environment: 0.8, headlights: false,
+    sky: { glow: 0xffa257, zenith: 0x4a6da8, horizon: 0xf2bf92, ground: 0x85776c, cloudLit: 0xffdcbb, cloudShade: 0xab93a8, stars: 0 },
+  },
+  night: {
+    sun: [18, 38, -18], sunColor: 0xa9c0ea, sunIntensity: 0.34,
+    ambient: [0x8fa8d8, 0x20262e, 0.42], environment: 0.12, headlights: true,
+    sky: { glow: 0x2b3850, zenith: 0x070c17, horizon: 0x1a2638, ground: 0x10161e, cloudLit: 0x2c3850, cloudShade: 0x141c2b, stars: 0.9 },
+  },
+});
+
 export function createSky(THREE, { sunDirection, lowDetail = false }) {
   const uniforms = {
     uSunDir: { value: sunDirection.clone().normalize() },
@@ -89,14 +119,17 @@ export function createSky(THREE, { sunDirection, lowDetail = false }) {
     uGround: { value: new THREE.Color(0x9aa7ad) },
     uTime: { value: 0 },
     uEnv: { value: 0 },
+    uCloudLit: { value: new THREE.Color() },
+    uCloudShade: { value: new THREE.Color() },
+    uStars: { value: 0 },
   };
+  let baked = null;
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     defines: { CLOUD_OCTAVES: lowDetail ? 3 : 5 },
-    // The centre mirror flips its projection, which reverses winding; draw both faces.
-    side: THREE.DoubleSide,
+    side: THREE.BackSide,
     depthWrite: false,
     fog: false,
   });
@@ -109,7 +142,18 @@ export function createSky(THREE, { sunDirection, lowDetail = false }) {
   return {
     mesh,
     setTime(seconds) { uniforms.uTime.value = seconds; },
-    // One-off bake; the returned texture goes on scene.environment.
+    // Rebake the environment afterwards: reflections do not follow by themselves.
+    setPreset({ sun, sky }) {
+      uniforms.uSunDir.value.fromArray(sun).normalize();
+      uniforms.uSunColor.value.set(sky.glow);
+      uniforms.uZenith.value.set(sky.zenith);
+      uniforms.uHorizon.value.set(sky.horizon);
+      uniforms.uGround.value.set(sky.ground);
+      uniforms.uCloudLit.value.set(sky.cloudLit);
+      uniforms.uCloudShade.value.set(sky.cloudShade);
+      uniforms.uStars.value = sky.stars;
+    },
+    // The returned texture goes on scene.environment and replaces the previous bake.
     bakeEnvironment(renderer) {
       const pmrem = new THREE.PMREMGenerator(renderer);
       const envScene = new THREE.Scene();
@@ -119,7 +163,10 @@ export function createSky(THREE, { sunDirection, lowDetail = false }) {
       envMesh.frustumCulled = false;
       envScene.add(envMesh);
       try {
-        return pmrem.fromScene(envScene, 0, 0.1, 10).texture;
+        const previous = baked;
+        baked = pmrem.fromScene(envScene, 0, 0.1, 10);
+        previous?.dispose();
+        return baked.texture;
       } finally {
         envMaterial.dispose();
         pmrem.dispose();
