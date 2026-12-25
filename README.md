@@ -21,8 +21,10 @@ A browser-based 3D driving simulator for practicing Japanese driving test course
 - **Driving aids**: left / center / right mirrors, mini map (drag, zoom, click to teleport), turn signals with sound
 - **Tunable feel**: max speed, steering sensitivity, auto-centering, adjustable acceleration curve, volume
 - **Mobile support**: landscape touch controls (swipe steering, throttle / brake / reverse buttons, optional linear throttle lever), haptic road feedback, installable as a PWA
-- **Course editor**: draw a route (click or freehand), place Japanese road signs, timed traffic signals, cones, poles, barriers and concrete blocks, then test drive it. Collisions, red lights and missed stops are counted
-- **Community courses**: publish a course with a name, nickname and message, share it by link, like others' courses and rank them by likes (optional Firebase backend, see [Course sharing](#course-sharing))
+- **Course editor**: draw a route (click or freehand), place Japanese road signs, timed traffic signals, cones, poles, barriers and concrete blocks, then test drive it. Cones fall over and barriers stop you; driving is not scored
+- **Community courses**: publish a course with a name, nickname and message, share it by link, rank by likes, or build on someone else's course with every version kept in an edit history (optional Firebase backend, see [Course sharing](#course-sharing))
+- **Test-day stories**: which test center, exam type and route people were given, and how it went
+- **Tiled maps**: a small overview loads first, then full-resolution tiles only around the vehicle
 - **Graphics quality** presets (Low / Medium / High / Auto) and time of day (day / sunset / night with headlights)
 - **Gamepad support**: left stick steers, RT / LT throttle and brake, A reverses, LB / RB signals, Y view, Start resets
 - **Trilingual UI**: 中文 / English / 日本語, auto-selected from the browser language
@@ -70,7 +72,9 @@ public/
     scenery.js, sky.js     Surroundings, road surface detail, sky and time of day
     course-data.js         Course format, validation, route / collision geometry (pure functions)
     course-editor.js, course-objects.js, course-mode.js   Editor, 3D objects, driving and dialogs
-    course-service.js      Publishing, listing and likes (Firestore, loaded on demand)
+    community.js           Community dialogs: courses, edit history, test-day stories
+    course-service.js      Storage for all of that (Firestore, loaded on demand)
+    ground-tiles.js        Loads map tiles around the vehicle
     maps/                  Built-in maps: <name>.webp/.jpg + <name>.json, listed in index.json
   sw.js                    Service worker (PWA)
 scripts/
@@ -94,7 +98,7 @@ scripts/
 }
 ```
 
-Finally, add the course name to the lists in the three `index.html` files, register its slug in `scripts/build-course-pages.mjs`, and run `node scripts/build-course-pages.mjs`.
+Then run `python scripts/generate-map-tiles.py` (needs Pillow) to cut it into tiles; a map without tiles still works but loads whole. Finally, add the course name to the lists in the three `index.html` files, register its slug in `scripts/build-course-pages.mjs`, and run `node scripts/build-course-pages.mjs`.
 
 ### Course sharing
 
@@ -104,7 +108,7 @@ The site works without a backend; the community list then just says it is not op
 2. Create the database: `firebase firestore:databases:create "(default)" --location asia-northeast1` (the location cannot be changed later).
 3. Deploy rules and indexes: `firebase deploy --only firestore`. GitHub Actions deploys Hosting only, so repeat this whenever `firestore.rules` changes.
 
-For local work, run `firebase emulators:start --only auth,firestore` (needs Java 21) and open `http://localhost:8000/en/index.html?emulator`. To remove an inappropriate course, delete its document from the `courses` collection in the console.
+For local work, run `firebase emulators:start --only auth,firestore` (needs Java 21) and open `http://localhost:8000/en/index.html?emulator`. To remove an inappropriate course, delete its document from the `courses` or `reports` collection in the console. Anything reported by 3 people is hidden automatically (the `flags` field); set it back to 0 to restore it. GitHub Actions redeploys once a day to write new posts into the course pages.
 
 ### Deployment
 
@@ -133,8 +137,10 @@ The course map images in `public/assets/maps/` are based on publicly available c
 - **驾驶辅助**：左 / 中 / 右后视镜，小地图（拖拽、缩放、点击传送），带提示音的转向灯
 - **手感可调**：最高车速、转向灵敏度、方向盘自动回正、可调加速曲线、音量
 - **移动端支持**：横屏触控操作（滑动转向，油门 / 刹车 / 倒车按钮，可选线性油门拨杆）、路面震动反馈，可作为 PWA 安装
-- **路线编辑器**：点击或手绘画出路线，放置日本路标、可调时长的信号灯、锥桶、标杆、围挡和水泥墩，随时试驾；自动统计碰撞、闯红灯和停止线未停稳
-- **大家的路线**：给路线命名、署名、留言后发布，用链接分享，可点赞并按点赞数排行（后端为可选的 Firebase，见[路线分享](#路线分享)）
+- **路线编辑器**：点击或手绘画出路线，放置日本路标、可调时长的信号灯、锥桶、标杆、围挡和水泥墩，随时试驾；锥桶会倒、围挡会挡车，但不评价开得好不好
+- **大家的路线**：给路线命名、署名、留言后发布，用链接分享，按点赞数排行；也可以在别人的路线上接着改，每一版都留在修改链里（后端为可选的 Firebase，见[路线分享](#路线分享)）
+- **考后吐槽**：在哪个考场、考什么、抽到哪条路线、现场怎么样
+- **地图分块加载**：先加载小尺寸全图，再只加载车辆附近的高清切块
 - **画质档位**：低 / 中 / 高 / 自动，时段可选白天 / 傍晚 / 夜间（自动开车灯）
 - **手柄支持**：左摇杆转向，RT / LT 油门与刹车，A 倒车，LB / RB 转向灯，Y 切换视角，Start 重置
 - **三语界面**：中文 / English / 日本語，按浏览器语言自动切换
@@ -182,7 +188,9 @@ public/
     scenery.js, sky.js     周边环境、路面细节、天空与时段
     course-data.js         路线数据格式、校验、路线与碰撞几何（纯函数）
     course-editor.js, course-objects.js, course-mode.js   编辑器、3D 物件、路线驾驶与弹窗
-    course-service.js      发布、列表与点赞（Firestore，按需加载）
+    community.js           社区弹窗：路线、修改链、考后吐槽
+    course-service.js      以上内容的存储（Firestore，按需加载）
+    ground-tiles.js        加载车辆附近的地图切块
     maps/                  内置地图：<名称>.webp/.jpg + <名称>.json，在 index.json 中登记
   sw.js                    Service Worker（PWA）
 scripts/
@@ -202,7 +210,8 @@ firestore.rules            路线分享的安全规则
 
 JSON 格式见上方英文部分示例。
 
-4. 把考场名称加进三个 `index.html` 的路线列表，在 `scripts/build-course-pages.mjs` 里登记 slug，然后运行 `node scripts/build-course-pages.mjs`。
+4. 运行 `python scripts/generate-map-tiles.py`（需要 Pillow）生成切块；没有切块的地图会整张加载。
+5. 把考场名称加进三个 `index.html` 的路线列表，在 `scripts/build-course-pages.mjs` 里登记 slug，然后运行 `node scripts/build-course-pages.mjs`。
 
 ### 路线分享
 
@@ -212,7 +221,7 @@ JSON 格式见上方英文部分示例。
 2. 创建数据库：`firebase firestore:databases:create "(default)" --location asia-northeast1`（地区创建后不能更改）。
 3. 发布规则与索引：`firebase deploy --only firestore`。GitHub Actions 只部署 Hosting，以后修改 `firestore.rules` 也要手动执行这一步。
 
-本地调试：运行 `firebase emulators:start --only auth,firestore`（需要 Java 21），再打开 `http://localhost:8000/zh/index.html?emulator`。要删除不当内容，可在控制台的 `courses` 集合里直接删除文档。
+本地调试：运行 `firebase emulators:start --only auth,firestore`（需要 Java 21），再打开 `http://localhost:8000/zh/index.html?emulator`。要删除不当内容，可在控制台的 `courses` 或 `reports` 集合里直接删除文档。被 3 人举报的内容会自动隐藏（`flags` 字段），确认没问题可把它改回 0。GitHub Actions 每天凌晨会重新部署一次，把新内容写进考场页面。
 
 ### 部署
 

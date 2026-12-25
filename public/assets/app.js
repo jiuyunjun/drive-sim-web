@@ -10,6 +10,7 @@ import { collectBoundaries, mergeStaticMeshes } from './mesh-merge.js';
 import { createDrivingAudio } from './audio-engine.js';
 import { createSky, DAYLIGHT, SKY_HORIZON_COLOR } from './sky.js';
 import { createScenery } from './scenery.js';
+import { createGroundTiles } from './ground-tiles.js';
 import { createGamepad } from './gamepad.js';
 import { createCourseMode } from './course-mode.js';
 
@@ -105,6 +106,11 @@ const scenery = createScenery(THREE, mergeGeometries, {
   anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
 });
 scene.add(scenery.group);
+const groundTiles = createGroundTiles(THREE, renderer, {
+  enhanceGround: scenery.enhanceGround,
+  anisotropy: renderer.capabilities.getMaxAnisotropy(),
+});
+scene.add(groundTiles.group);
 const gamepad = createGamepad(navigator);
 
 const speedVignetteEl = document.getElementById('speedVignette');
@@ -636,6 +642,7 @@ function updateGroundGeometry(widthMeters) {
   groundMesh.geometry.dispose();
   groundMesh.geometry = new THREE.PlaneGeometry(groundSize.width, groundSize.height);
   scenery.layout(groundSize.width, groundSize.height);
+  groundTiles.setSize(groundSize.width, groundSize.height);
   courseMode?.onMapResized(groundSize.width);
 }
 
@@ -2735,7 +2742,8 @@ async function resolveMapImageSource(src, onCleanup) {
   return objectUrl;
 }
 
-async function applyMapSource(src, shouldReset = true) {
+// `tiles` is set when `src` is only the overview of a map cut into tiles.
+async function applyMapSource(src, shouldReset = true, tiles = null) {
   const cleanup = [];
   showLoading(t('loading.prepare'), 0.02);
 
@@ -2746,13 +2754,15 @@ async function applyMapSource(src, shouldReset = true) {
     const requestedWidth = Number.isFinite(Number(mapWidthEl.value))
       ? THREE.MathUtils.clamp(Number(mapWidthEl.value), MAP_WIDTH_MIN, MAP_WIDTH_MAX)
       : groundSize.width;
-    const heightMeters = requestedWidth * (img.height / img.width);
+    const heightMeters = requestedWidth * (tiles ? tiles.height / tiles.width : img.height / img.width);
     const texture = new THREE.Texture(img);
 
     updateLoadingStatus(t('loading.applying'), 0.94);
     texture.needsUpdate = true;
     courseMode?.onMapChanged(state.selectedMapId);
+    groundTiles.clear();
     applyGroundTexture(texture, requestedWidth, heightMeters);
+    if (tiles) groundTiles.setSource(new URL('./', src), tiles);
     updateLoadingStatus(t('loading.ready'), 1);
 
     if (shouldReset) {
@@ -2783,6 +2793,28 @@ const PREFER_LITE_MAPS = isTouchPerf || renderer.capabilities.maxTextureSize < 8
 
 function getLiteMapImageName(imageName) {
   return /\.webp$/i.test(imageName) ? imageName.replace(/\.webp$/i, '.4096.webp') : null;
+}
+
+// How much of the map is kept at full resolution: metres around the point of interest,
+// and a cap on tiles (about 6 MB of GPU memory each).
+function updateGroundTiles() {
+  const isLow = state.renderQuality === 'low';
+  const limit = isTouchPerf ? (isLow ? 4 : 9) : (isLow ? 9 : 20);
+  if (courseMode.editor.isOpen) {
+    const { x, z, radius, scale } = courseMode.editor.focus;
+    // Zoomed out, the overview already has a texel for every pixel.
+    const isOverviewEnough = scale * renderer.getPixelRatio() < activeGroundTexture?.image?.width / groundSize.width * 1.1;
+    groundTiles.update(x, z, isOverviewEnough ? 0 : radius, limit);
+    return;
+  }
+  // Look a little way ahead, where the road is seen at its sharpest.
+  const ahead = state.view === 'orbit' ? 0 : 18;
+  groundTiles.update(
+    car.position.x + Math.sin(state.heading) * ahead,
+    car.position.z + Math.cos(state.heading) * ahead,
+    isTouchPerf ? 55 : 120,
+    limit
+  );
 }
 
 async function fetchJson(url) {
@@ -2833,6 +2865,14 @@ async function loadBuiltInMap(mapId, shouldReset = true) {
     map_source: 'built_in',
   });
 
+  if (mapConfig.tiles) {
+    const overviewUrl = new URL(`tiles/${encodeURIComponent(resolvedMapId)}/overview.webp`, MAPS_BASE_URL);
+    if (await applyMapSource(overviewUrl.href, shouldReset, mapConfig.tiles)) {
+      saveSettings();
+      return;
+    }
+  }
+  // Maps that have not been cut into tiles yet, or whose tiles are unreachable.
   const liteImageName = PREFER_LITE_MAPS ? getLiteMapImageName(state.currentMapImage) : null;
   const loadedLite = liteImageName !== null
     && await applyMapSource(new URL(liteImageName, MAPS_BASE_URL).href, shouldReset);
@@ -3065,7 +3105,7 @@ courseMode = createCourseMode(THREE, mergeGeometries, {
     document.dispatchEvent(new Event('drivingpause'));
   },
   closeMenu: () => setUiCollapsed(true),
-  onFault: () => {
+  onBump: () => {
     triggerMobileVibration([40, 30, 60], 4);
     playIndicatorClick(true);
   },
@@ -3105,6 +3145,8 @@ async function initializeMaps() {
       return;
     }
     await loadBuiltInMap(state.selectedMapId, false);
+    // The course pages link straight to the notes about their test center.
+    if (new URLSearchParams(window.location.search).has('reports')) courseMode.openReports({ mapId: state.selectedMapId });
     showFirstRunHintOnce();
   } catch (error) {
     console.error('Map initialization failed:', error);
@@ -3150,6 +3192,7 @@ function animate() {
   }
   lastFrameAt = now;
   frameIndex += 1;
+  updateGroundTiles();
   if (courseMode.editor.isOpen) {
     courseMode.editor.frame();
     car.visible = false;

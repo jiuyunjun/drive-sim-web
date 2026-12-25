@@ -1,78 +1,117 @@
 rules_version = '2';
 
-// Shared courses. Visitors are anonymous accounts created by the page itself.
-// Limits mirror COURSE_LIMITS in public/assets/course-data.js.
+// Shared courses and test-day notes. Visitors are anonymous accounts created by the page.
+// Limits mirror COURSE_LIMITS in public/assets/course-data.js and the forms in community.js.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isText(value, min, max) {
       return value is string && value.size() >= min && value.size() <= max;
     }
 
-    match /courses/{courseId} {
-      function likePath() {
-        return /databases/$(database)/documents/courses/$(courseId)/likes/$(request.auth.uid);
-      }
-      function publisherPath() {
-        return /databases/$(database)/documents/publishers/$(request.auth.uid);
+    function publisherPath() {
+      return /databases/$(database)/documents/publishers/$(request.auth.uid);
+    }
+
+    // Publishing also stamps publishers/{uid}, at most once every 30 seconds. Naming the
+    // new document keeps one stamp from covering a whole batch of them.
+    function isWithinPublishRate(docId) {
+      let stamp = getAfter(publisherPath()).data;
+      return stamp.last == request.time && stamp.docId == docId
+        && (!exists(publisherPath())
+          || request.time > get(publisherPath()).data.last + duration.value(30, 's'));
+    }
+
+    function isFresh(d) {
+      return d.uid == request.auth.uid && d.likes == 0 && d.flags == 0 && d.createdAt == request.time;
+    }
+
+    // A counter moves by one, and only together with the visitor's own mark. Flags only go up.
+    function isMarkChange(collection, docId, kind) {
+      let path = /databases/$(database)/documents/$(collection)/$(docId)/$(kind)/$(request.auth.uid);
+      let before = resource.data[kind];
+      let after = request.resource.data[kind];
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([kind])
+        && ((after == before + 1 && !exists(path) && existsAfter(path))
+          || (kind == 'likes' && after == before - 1 && exists(path) && !existsAfter(path)));
+    }
+
+    // The mark itself, seen from the other side of the same batch.
+    function counterMoved(collection, docId, kind, step) {
+      let path = /databases/$(database)/documents/$(collection)/$(docId);
+      return getAfter(path).data[kind] == get(path).data[kind] + step;
+    }
+
+    function isOwnMark(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isMarkDocument() {
+      return request.resource.data.keys().hasOnly(['createdAt']) && request.resource.data.createdAt == request.time;
+    }
+
+    match /courses/{docId} {
+      // A first version is its own root. A remix names a course on the same map and
+      // inherits its root, so nobody can attach theirs to a history it is not part of.
+      function hasValidOrigin(d) {
+        let parent = /databases/$(database)/documents/courses/$(d.parentId);
+        return (d.parentId == '' && d.rootId == docId)
+          || (isText(d.parentId, 1, 64) && get(parent).data.rootId == d.rootId && get(parent).data.mapId == d.mapId);
       }
 
-      function isValidCourse() {
-        let d = request.resource.data;
-        return d.keys().hasOnly(['name', 'author', 'message', 'mapId', 'data', 'uid', 'likes', 'createdAt'])
+      function isValidCourse(d) {
+        return d.keys().hasOnly(['name', 'author', 'message', 'mapId', 'data', 'parentId', 'rootId', 'uid', 'likes', 'flags', 'createdAt'])
           && isText(d.name, 1, 40)
           && isText(d.author, 0, 20)
           && isText(d.message, 0, 200)
           && isText(d.mapId, 1, 80)
           && isText(d.data, 2, 20000)
-          && d.uid == request.auth.uid
-          && d.likes == 0
-          && d.createdAt == request.time;
-      }
-
-      // Publishing also stamps publishers/{uid}, at most once every 30 seconds.
-      function isWithinPublishRate() {
-        let stamp = getAfter(publisherPath()).data;
-        // Naming the course keeps one stamp from covering a whole batch of them.
-        return stamp.last == request.time && stamp.courseId == courseId
-          && (!exists(publisherPath())
-            || request.time > get(publisherPath()).data.last + duration.value(30, 's'));
-      }
-
-      // The counter moves by one, and only together with the visitor's own like.
-      function isLikeToggle() {
-        let before = resource.data.likes;
-        let after = request.resource.data.likes;
-        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
-          && ((after == before + 1 && !exists(likePath()) && existsAfter(likePath()))
-            || (after == before - 1 && exists(likePath()) && !existsAfter(likePath())));
+          && isFresh(d);
       }
 
       allow get: if true;
       allow list: if request.query.limit <= 50;
-      allow create: if request.auth != null && isValidCourse() && isWithinPublishRate();
-      allow update: if request.auth != null && isLikeToggle();
+      allow create: if request.auth != null && isValidCourse(request.resource.data)
+        && hasValidOrigin(request.resource.data) && isWithinPublishRate(docId);
+      allow update: if request.auth != null && (isMarkChange('courses', docId, 'likes') || isMarkChange('courses', docId, 'flags'));
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
 
-      match /likes/{uid} {
-        function likesBefore() {
-          return get(/databases/$(database)/documents/courses/$(courseId)).data.likes;
-        }
-        function likesAfter() {
-          return getAfter(/databases/$(database)/documents/courses/$(courseId)).data.likes;
-        }
-        allow get: if request.auth != null && request.auth.uid == uid;
-        allow create: if request.auth != null && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['createdAt'])
-          && request.resource.data.createdAt == request.time
-          && likesAfter() == likesBefore() + 1;
-        allow delete: if request.auth != null && request.auth.uid == uid
-          && likesAfter() == likesBefore() - 1;
+      match /{kind}/{uid} {
+        allow get: if kind in ['likes', 'flags'] && isOwnMark(uid);
+        allow create: if kind in ['likes', 'flags'] && isOwnMark(uid) && isMarkDocument() && counterMoved('courses', docId, kind, 1);
+        allow delete: if kind == 'likes' && isOwnMark(uid) && counterMoved('courses', docId, kind, -1);
+      }
+    }
+
+    match /reports/{docId} {
+      function isValidReport(d) {
+        return d.keys().hasOnly(['mapId', 'exam', 'route', 'month', 'result', 'body', 'author', 'courseId', 'uid', 'likes', 'flags', 'createdAt'])
+          && isText(d.mapId, 1, 80)
+          && d.exam in ['gaimen', 'provisional', 'full', 'motorcycle', 'school', 'other']
+          && isText(d.route, 0, 30)
+          && d.month is string && d.month.matches('([0-9]{4}-[0-9]{2})?')
+          && d.result in ['', 'pass', 'fail']
+          && isText(d.body, 1, 500)
+          && isText(d.author, 0, 20)
+          && isText(d.courseId, 0, 64)
+          && isFresh(d);
+      }
+
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
+      allow create: if request.auth != null && isValidReport(request.resource.data) && isWithinPublishRate(docId);
+      allow update: if request.auth != null && (isMarkChange('reports', docId, 'likes') || isMarkChange('reports', docId, 'flags'));
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+
+      match /{kind}/{uid} {
+        allow get: if kind in ['likes', 'flags'] && isOwnMark(uid);
+        allow create: if kind in ['likes', 'flags'] && isOwnMark(uid) && isMarkDocument() && counterMoved('reports', docId, kind, 1);
+        allow delete: if kind == 'likes' && isOwnMark(uid) && counterMoved('reports', docId, kind, -1);
       }
     }
 
     match /publishers/{uid} {
       allow write: if request.auth != null && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['last', 'courseId'])
+        && request.resource.data.keys().hasOnly(['last', 'docId'])
         && request.resource.data.last == request.time;
     }
   }

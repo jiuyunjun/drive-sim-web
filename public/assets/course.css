@@ -23,6 +23,7 @@
 .editorGroup { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 #courseEntry { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 16px; }
+.courseEntryBtn.is-wide { grid-column: 1 / -1; }
 .courseEntryBtn { min-height: 46px; white-space: normal; background: #17394a; border-color: #75c9ed55; }
 
 /* ---------- Editor ---------- */
@@ -89,15 +90,10 @@ body.course-editing #firstRunHint { visibility: hidden; }
 #ui:not(.collapsed) #courseHud { display: none; }
 .courseHudTop { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; font-size: 13px; }
 .courseHudTop strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.courseHudNumbers { flex: none; font-size: 12px; color: #bdd0de; font-variant-numeric: tabular-nums; }
 .courseHudBar { height: 5px; border-radius: 5px; background: #ffffff1f; overflow: hidden; }
 .courseHudBar i { display: block; height: 100%; width: 0; border-radius: 5px; background: #5fe0b4; }
 .courseHudStatus { font-size: 12.5px; line-height: 1.45; color: #cbd9e4; overflow-wrap: anywhere; }
 .courseHudStatus:empty { display: none; }
-#courseHud[data-state=fault] { border-color: #ff8b7a; }
-#courseHud[data-state=fault] .courseHudStatus { color: #ffb4ab; font-weight: 700; }
-#courseHud[data-state=finished] { border-color: #5fe0b4; }
-#courseHud[data-state=finished] .courseHudStatus { color: #a9f3d7; font-weight: 700; }
 #courseHud .editorBtn, #courseHud .courseLike { min-height: 32px; padding: 4px 11px; font-size: 12px; }
 
 /* ---------- Dialogs ---------- */
@@ -139,6 +135,46 @@ body.course-editing #firstRunHint { visibility: hidden; }
 .courseMeta { font-size: 12px; color: #97adbf; }
 .courseCard .editorBtn, .courseCard .courseLike { min-height: 36px; padding: 5px 11px; font-size: 12.5px; }
 
+.courseBase { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0; padding: 8px 12px; border-radius: 10px; background: #17394a; font-size: 13px; }
+.courseBase span { min-width: 0; overflow-wrap: anywhere; }
+.courseFlag { padding: 4px 6px; border: 0; background: none; color: #93a8b7; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.courseFlag:hover { background: none; color: #dbe7ef; }
+.courseFlag:disabled { cursor: default; text-decoration: none; }
+.courseDialogBody > .courseNote { margin-bottom: 14px; font-size: 13px; }
+.courseCardMinor .editorBtn { background: none; }
+.courseCheck { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: #cbd9e4; }
+
+/* ---------- Edit history ---------- */
+.courseDialog h3 { margin: 22px 0 10px; font-size: 15px; }
+.historyChain { list-style: none; margin: 0; padding: 0; }
+.historyChain li { position: relative; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; padding: 0 0 20px 22px; }
+.historyChain li::before { content: ""; position: absolute; left: 3px; top: 8px; width: 9px; height: 9px; border-radius: 50%; background: #5b7486; }
+.historyChain li:not(:last-child)::after { content: ""; position: absolute; left: 7px; top: 20px; bottom: -8px; width: 2px; background: #36505f; }
+.historyChain.is-forks li::after { display: none; }
+.historyChain .is-current::before { background: #5fe0b4; box-shadow: 0 0 0 4px #5fe0b433; }
+.historyChain .is-missing { display: block; color: #93a8b7; font-size: 13px; }
+.historyChain .editorBtn { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+.courseDialog.is-narrow .historyChain .coursePreview { max-height: none; object-fit: cover; }
+.historyChange { font-size: 12.5px; color: #a9f3d7; }
+
+/* ---------- Test-day notes ---------- */
+.courseDialog.is-reports { width: min(760px, calc(100vw - 24px)); height: calc(100dvh - 24px); }
+.reportIntro { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 14px; }
+.reportForm { padding: 16px; margin-bottom: 18px; border-radius: 14px; background: #182837; }
+.reportForm[hidden] { display: none; }
+.reportGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.reportForm select, .reportForm input[type=month] { width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; font-size: 16px; color: #fff; border: 1px solid #b4c8d640; border-radius: 10px; background: #0b1520; color-scheme: dark; }
+.courseFilters .editorGroup select { max-width: 230px; }
+.reportList { list-style: none; margin: 0 0 14px; padding: 0; }
+.reportCard { display: grid; gap: 9px; padding: 16px 0; border-top: 1px solid #ffffff17; }
+.reportCard p { margin: 0; font-size: 15px; line-height: 1.65; color: #eaf3f9; white-space: pre-line; overflow-wrap: anywhere; }
+.reportTags { display: flex; flex-wrap: wrap; gap: 6px; }
+.reportTags span { padding: 3px 9px; border-radius: 7px; background: #ffffff12; font-size: 12px; color: #cbd9e4; overflow-wrap: anywhere; }
+.reportTags .is-route { background: #26546e; color: #fff; }
+.reportTags .is-pass { background: #1c5a4a; color: #a9f3d7; }
+.reportTags .is-fail { background: #5b2233; color: #ffd5dd; }
+.reportCard .editorBtn, .reportCard .courseLike { min-height: 34px; padding: 5px 11px; font-size: 12.5px; }
+
 /* ---------- Small screens ---------- */
 @media (max-width: 900px), (max-height: 520px) {
   .editorTop { top: calc(6px + var(--sat)); padding: 5px 6px 5px 12px; gap: 6px; overflow-x: auto; scrollbar-width: none; }
@@ -152,6 +188,7 @@ body.course-editing #firstRunHint { visibility: hidden; }
   .editorHint { bottom: calc(68px + var(--sab)); font-size: 11.5px; padding: 6px 12px; background: #101c29cc; }
   .editorProps { top: calc(60px + var(--sat)); right: calc(6px + var(--sar)); width: 206px; padding: 10px; gap: 8px; max-height: calc(100dvh - 134px - var(--sat) - var(--sab)); }
   .courseDialogBody { padding: 2px 14px 14px; }
+  .historyChain li { grid-template-columns: 92px minmax(0, 1fr); }
 }
 @media (hover: none) and (pointer: coarse) {
   #courseHud { width: min(250px, 34vw); padding: 8px 10px; gap: 5px; }

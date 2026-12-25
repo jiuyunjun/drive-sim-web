@@ -1,5 +1,5 @@
-// Shared courses: a small wrapper around Firestore. The SDK is only fetched when someone
-// opens the community list, a shared link or the publish dialog, so driving never waits
+// Shared courses and test-day notes: a small wrapper around Firestore. The SDK is only
+// fetched when someone opens a community dialog or a shared link, so driving never waits
 // for it and the site still works as plain static files when it cannot be reached.
 //
 // The browser talks to the database directly; firestore.rules is what enforces the limits,
@@ -15,6 +15,10 @@ const CONFIG = {
   appId: '1:449655834912:web:1b6f20dd9e34488ca6af45',
 };
 const PAGE_SIZE = 18;
+const FAMILY_LIMIT = 50;
+const MAX_CHAIN = 60;
+// Enough independent complaints to hide something until the site owner has looked at it.
+export const HIDE_AT_FLAGS = 3;
 const TIMEOUT_MS = 12000;
 const LIKES_KEY = 'driveSimLikedCoursesV1';
 
@@ -75,19 +79,45 @@ async function signIn({ auth, authInstance }) {
 
 const call = (task) => withTimeout(connect().then(task)).catch((error) => { throw toServiceError(error); });
 
-function toEntry(snapshot, uid) {
+/* ---------- Documents to entries ---------- */
+
+const common = (snapshot, data, uid) => ({
+  id: snapshot.id,
+  author: String(data.author),
+  likes: Number(data.likes) || 0,
+  createdAt: data.createdAt?.toDate?.() ?? null,
+  isMine: Boolean(uid) && data.uid === uid,
+});
+const isHidden = (data, uid) => (Number(data.flags) || 0) >= HIDE_AT_FLAGS && data.uid !== uid;
+
+function toCourse(snapshot, uid) {
   const data = snapshot.data();
   const course = parseCourse(data.data);
-  if (!course || course.mapId !== data.mapId) return null;
+  if (!course || course.mapId !== data.mapId || isHidden(data, uid)) return null;
   return {
-    id: snapshot.id,
+    ...common(snapshot, data, uid),
+    collection: 'courses',
     name: String(data.name),
-    author: String(data.author),
     message: String(data.message),
-    likes: Number(data.likes) || 0,
-    createdAt: data.createdAt?.toDate?.() ?? null,
-    isMine: Boolean(uid) && data.uid === uid,
+    parentId: String(data.parentId ?? ''),
+    rootId: String(data.rootId ?? snapshot.id),
     course,
+  };
+}
+
+function toReport(snapshot, uid) {
+  const data = snapshot.data();
+  if (isHidden(data, uid)) return null;
+  return {
+    ...common(snapshot, data, uid),
+    collection: 'reports',
+    mapId: String(data.mapId),
+    exam: String(data.exam),
+    route: String(data.route),
+    month: /^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) ? data.month : '',
+    result: ['pass', 'fail'].includes(data.result) ? data.result : '',
+    body: String(data.body),
+    courseId: String(data.courseId),
   };
 }
 
@@ -113,21 +143,21 @@ function rememberLike(id, liked) {
 
 export const isLiked = (id) => readLikes().has(id);
 
-/* ---------- Operations ---------- */
+/* ---------- Reading ---------- */
 
 // sort: 'likes' | 'newest' | 'mine'. Returns { entries, next }; pass `next` back for more.
-export function listCourses({ sort = 'likes', mapId = '', after = null } = {}) {
+function list(collection, toEntry, { sort, after, ...filters }) {
   return call(async ({ store, authInstance, db }) => {
     const uid = authInstance.currentUser?.uid;
     if (sort === 'mine' && !uid) return { entries: [], next: null };
-    const parts = [];
-    if (sort === 'mine') parts.push(store.where('uid', '==', uid));
-    else if (mapId) parts.push(store.where('mapId', '==', mapId));
+    const parts = sort === 'mine'
+      ? [store.where('uid', '==', uid)]
+      : Object.entries(filters).filter(([, value]) => value).map(([key, value]) => store.where(key, '==', value));
     if (sort === 'likes') parts.push(store.orderBy('likes', 'desc'));
     parts.push(store.orderBy('createdAt', 'desc'));
     if (after) parts.push(store.startAfter(after));
     parts.push(store.limit(PAGE_SIZE));
-    const { docs } = await store.getDocs(store.query(store.collection(db, 'courses'), ...parts));
+    const { docs } = await store.getDocs(store.query(store.collection(db, collection), ...parts));
     return {
       entries: docs.map((snapshot) => toEntry(snapshot, uid)).filter(Boolean),
       next: docs.length === PAGE_SIZE ? docs[docs.length - 1] : null,
@@ -135,62 +165,125 @@ export function listCourses({ sort = 'likes', mapId = '', after = null } = {}) {
   });
 }
 
+export const listCourses = ({ sort = 'likes', mapId = '', after = null } = {}) => list('courses', toCourse, { sort, after, mapId });
+export const listReports = ({ sort = 'newest', mapId = '', exam = '', after = null } = {}) => list('reports', toReport, { sort, after, mapId, exam });
+
+async function readCourse({ store, authInstance, db }, id) {
+  if (!/^[\w-]{1,64}$/.test(id)) return null;
+  const snapshot = await store.getDoc(store.doc(db, 'courses', id));
+  return snapshot.exists() ? toCourse(snapshot, authInstance.currentUser?.uid) : null;
+}
+
 export function getCourse(id) {
-  return call(async ({ store, authInstance, db }) => {
-    if (!/^[\w-]{1,64}$/.test(id)) throw new CourseServiceError('missing');
-    const snapshot = await store.getDoc(store.doc(db, 'courses', id));
-    const entry = snapshot.exists() ? toEntry(snapshot, authInstance.currentUser?.uid) : null;
+  return call(async (service) => {
+    const entry = await readCourse(service, id);
     if (!entry) throw new CourseServiceError('missing');
     return entry;
   });
+}
+
+// chain: from the first version to `item`; deleted versions are { id, course: null }.
+// forks: courses built directly on `item`.
+export function getHistory(item) {
+  return call(async (service) => {
+    const { store, authInstance, db } = service;
+    const uid = authInstance.currentUser?.uid;
+    // One query brings most families in whole; only big ones need single reads on top.
+    const { docs } = await store.getDocs(store.query(store.collection(db, 'courses'),
+      store.where('rootId', '==', item.rootId), store.orderBy('createdAt', 'desc'), store.limit(FAMILY_LIMIT)));
+    const family = new Map(docs.map((snapshot) => [snapshot.id, toCourse(snapshot, uid)]).filter(([, entry]) => entry));
+    family.set(item.id, item);
+    const chain = [item];
+    const seen = new Set([item.id]);
+    while (chain[0].parentId && !seen.has(chain[0].parentId) && chain.length < MAX_CHAIN) {
+      const { parentId } = chain[0];
+      seen.add(parentId);
+      const parent = family.get(parentId) ?? await readCourse(service, parentId);
+      // Beyond a deleted version the links are gone, except that the root is known.
+      if (!parent) {
+        chain.unshift({ id: parentId, course: null });
+        const root = parentId === item.rootId ? null : family.get(item.rootId) ?? await readCourse(service, item.rootId);
+        if (root) chain.unshift(root);
+        break;
+      }
+      chain.unshift(parent);
+    }
+    return { chain, forks: [...family.values()].filter((entry) => entry.parentId === item.id) };
+  });
+}
+
+/* ---------- Writing ---------- */
+
+// The rules read the stamp to keep one visitor from flooding the lists.
+async function create({ store, db }, uid, reference, data) {
+  const batch = store.writeBatch(db);
+  batch.set(reference, { ...data, uid, likes: 0, flags: 0, createdAt: store.serverTimestamp() });
+  batch.set(store.doc(db, 'publishers', uid), { last: store.serverTimestamp(), docId: reference.id });
+  await batch.commit();
+  return reference.id;
 }
 
 export function publishCourse({ name, author, message, course }) {
   return call(async (service) => {
     const { store, db } = service;
     const { uid } = await signIn(service);
-    const clean = sanitizeCourse(course);
+    const { base, ...clean } = sanitizeCourse(course);
     const reference = store.doc(store.collection(db, 'courses'));
-    const batch = store.writeBatch(db);
-    batch.set(reference, {
+    // If the original has been deleted meanwhile, this becomes a first version.
+    const parent = base ? await readCourse(service, base.id) : null;
+    return create(service, uid, reference, {
       name: name.trim().slice(0, COURSE_LIMITS.name),
       author: author.trim().slice(0, COURSE_LIMITS.author),
       message: message.trim().slice(0, COURSE_LIMITS.message),
       mapId: clean.mapId,
       data: JSON.stringify(clean),
-      uid,
-      likes: 0,
-      createdAt: store.serverTimestamp(),
+      parentId: parent?.id ?? '',
+      rootId: parent?.rootId ?? reference.id,
     });
-    // The rules read this stamp to keep one visitor from flooding the list.
-    batch.set(store.doc(db, 'publishers', uid), { last: store.serverTimestamp(), courseId: reference.id });
-    await batch.commit();
-    return reference.id;
   });
 }
 
-export function setLiked(id, liked) {
+export function publishReport({ mapId, exam, route, month, result, body, author, courseId }) {
   return call(async (service) => {
-    const { store, db } = service;
     const { uid } = await signIn(service);
-    const like = store.doc(db, 'courses', id, 'likes', uid);
-    const alreadyLiked = (await store.getDoc(like)).exists();
-    // Out of step after clearing storage or using a second tab: just agree with the server.
-    if (alreadyLiked !== liked) {
-      const batch = store.writeBatch(db);
-      if (liked) batch.set(like, { createdAt: store.serverTimestamp() });
-      else batch.delete(like);
-      batch.update(store.doc(db, 'courses', id), { likes: store.increment(liked ? 1 : -1) });
-      await batch.commit();
-    }
-    rememberLike(id, liked);
-    return alreadyLiked !== liked;
+    return create(service, uid, service.store.doc(service.store.collection(service.db, 'reports')), {
+      mapId, exam, result, courseId,
+      month: /^\d{4}-\d{2}$/.test(month) ? month : '',
+      route: route.trim().slice(0, 30),
+      body: body.trim().slice(0, 500),
+      author: author.trim().slice(0, COURSE_LIMITS.author),
+    });
   });
 }
 
-export function deleteCourse(id) {
+// A counter on the entry moves together with the visitor's own mark under it.
+async function mark(service, entry, kind, counter, on) {
+  const { store, db } = service;
+  const { uid } = await signIn(service);
+  const own = store.doc(db, entry.collection, entry.id, kind, uid);
+  // Out of step after clearing storage or using a second tab: just agree with the server.
+  if ((await store.getDoc(own)).exists() === on) return false;
+  const batch = store.writeBatch(db);
+  if (on) batch.set(own, { createdAt: store.serverTimestamp() });
+  else batch.delete(own);
+  batch.update(store.doc(db, entry.collection, entry.id), { [counter]: store.increment(on ? 1 : -1) });
+  await batch.commit();
+  return true;
+}
+
+export function setLiked(entry, liked) {
+  return call(async (service) => {
+    const changed = await mark(service, entry, 'likes', 'likes', liked);
+    rememberLike(entry.id, liked);
+    return changed;
+  });
+}
+
+export const flagEntry = (entry) => call((service) => mark(service, entry, 'flags', 'flags', true));
+
+export function deleteEntry(entry) {
   return call(async (service) => {
     await signIn(service);
-    await service.store.deleteDoc(service.store.doc(service.db, 'courses', id));
+    await service.store.deleteDoc(service.store.doc(service.db, entry.collection, entry.id));
   });
 }

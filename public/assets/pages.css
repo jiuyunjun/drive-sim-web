@@ -31,4 +31,9 @@ h2 { margin: 44px 0 12px; font-size: 21px; line-height: 1.4; }
 .cards img { display: block; width: 100%; height: auto; margin-bottom: 8px; border-radius: 10px; background: #1a2b38; }
 .cards a:hover span { text-decoration: underline; }
 .cards small { display: block; color: #93a8b7; }
+.reports, .shared { list-style: none; margin: 0 0 18px; padding: 0; max-width: 72ch; }
+.reports li, .shared li { padding: 14px 0; border-top: 1px solid #ffffff17; overflow-wrap: anywhere; }
+.reports p { margin: 0 0 6px; }
+.reports .tags span { display: inline-block; margin: 0 6px 4px 0; padding: 2px 9px; border-radius: 7px; background: #ffffff12; font-size: 13px; }
+.reports .by, .shared small { font-size: 13px; color: #93a8b7; }
 .note { margin-top: 48px; padding-top: 16px; border-top: 1px solid #ffffff17; font-size: 13px; color: #93a8b7; max-width: 80ch; }

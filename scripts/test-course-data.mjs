@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {
-  COURSE_LIMITS, advanceRoute, boxesOverlap, circleHitsBox, crossesStopLine, emptyCourse, getRouteStartPose, isCourseEmpty,
-  parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, stopLinePosition, wallBox,
+  COURSE_LIMITS, advanceRoute, boxesOverlap, circleHitsBox, diffCourses, emptyCourse, getRouteStartPose, isCourseEmpty,
+  parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, wallBox,
 } from '../public/assets/course-data.js';
+import { selectTiles, tileRect } from '../public/assets/ground-tiles.js';
 
 const near = (a, b, tolerance = 0.05) => assert.ok(Math.abs(a - b) <= tolerance, `${a} is not within ${tolerance} of ${b}`);
 
@@ -84,11 +85,22 @@ assert.ok(!boxesOverlap(car, fence(0, 2.6, 0, 6)));
 assert.ok(!boxesOverlap(car, fence(1.5, 0, Math.PI / 2, 6)));
 assert.ok(boxesOverlap(car, fence(1.0, 0, Math.PI / 2, 6)));
 
-// Stop lines: heading 0 drives toward +z and the lane is on the driver's right (-x).
-const stop = { x: 0, z: 0, r: 0 };
-const at = (x, z, heading = 0) => stopLinePosition(stop, x, z, heading);
-assert.ok(crossesStopLine(at(-2, -0.2), at(-2, 0.1)));
-assert.ok(!crossesStopLine(at(2, -0.2), at(2, 0.1)), 'wrong side of the post');
-assert.ok(!crossesStopLine(at(-2, 0.2, Math.PI), at(-2, -0.1, Math.PI)), 'oncoming traffic is not bound by it');
-assert.ok(!crossesStopLine(at(-2, -40), at(-2, 5)), 'a teleport is not a violation');
-console.log('Course sanitising, scaling, signals, route sampling, collisions and stop lines passed.');
+// Edit history
+const base = { ...emptyCourse('m', 100), route: [[0, 0], [10, 0]], objects: [{ type: 'cone', x: 1, z: 1, r: 0 }, { type: 'cone', x: 2, z: 2, r: 0 }, { type: 'sign', kind: 'stop', x: 5, z: 5, r: 0 }] };
+assert.deepEqual(diffCourses(base, base), { added: {}, removed: {}, moved: 0, routeChanged: false });
+const same = diffCourses(base, scaleCourse(base, 200));
+assert.deepEqual([same.moved, same.routeChanged], [0, false], 'a different map width alone is no change');
+const edited = { ...base, route: [[0, 0], [10, 5]], objects: [base.objects[1], { ...base.objects[2], kind: 'slow' }, { type: 'fence', x: 0, z: 0, r: 0, len: 3 }, { type: 'fence', x: 9, z: 0, r: 0, len: 3 }] };
+assert.deepEqual(diffCourses(base, edited), { added: { fence: 2 }, removed: { cone: 1 }, moved: 1, routeChanged: true });
+assert.deepEqual(sanitizeCourse({ ...base, base: { id: 'abc', name: 'x'.repeat(99), html: 1 } }).base, { id: 'abc', name: 'x'.repeat(COURSE_LIMITS.name) });
+assert.equal(sanitizeCourse({ ...base, base: { id: '../x' } }).base, undefined);
+
+// Map tiles
+const meta = { width: 8192, height: 4665, size: 1024, gutter: 8 };
+assert.deepEqual(tileRect(meta, 7, 4), { left: 7168, top: 4096, right: 8192, bottom: 4665 });
+const nearest = selectTiles(meta, 550, 0, 0, 100, 12);
+assert.ok(nearest.length <= 12 && nearest.slice(0, 2).every((tile) => tile.row === 2 && [3, 4].includes(tile.col)), 'starts under the vehicle');
+assert.equal(selectTiles(meta, 550, -275, -156, 1, 12)[0].key, '0_0');
+assert.equal(selectTiles(meta, 550, 0, 0, 1e4, 99).length, 40);
+assert.equal(selectTiles(meta, 550, 5000, 0, 50, 12).length, 0);
+console.log('Course sanitising, scaling, history, signals, route sampling, collisions and map tiles passed.');

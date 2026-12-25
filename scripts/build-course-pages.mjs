@@ -2,6 +2,9 @@
 //   public/{ja,en,zh}/courses/index.html, public/{ja,en,zh}/courses/<slug>/index.html, public/sitemap.xml
 // Course names come from the course lists in public/{lang}/index.html, sizes from the map JSON.
 // Run `node scripts/build-course-pages.mjs` after adding a map (add its slug below first).
+//
+// With --community it also writes in what visitors have shared, so search engines can read
+// it. The deploy workflow does that daily; those pages are not meant to be committed.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const SITE = 'https://drive.lazydoglab.com';
@@ -47,10 +50,10 @@ const COPY = {
     brand: '免許コース練習 3Dシミュレーター',
     home: 'シミュレーター', courses: 'コース一覧',
     regions: { north: '北海道・東北', kanto: '関東', chubu: '中部', kansai: '近畿', west: '中国・四国', kyushu: '九州・沖縄' },
-    title: (c) => `${c.name}のコースを3Dで練習｜無料シミュレーター`,
-    description: (c) => `${c.name}のコースをブラウザで走れる無料の3D運転シミュレーター。${c.isBike ? 'バイク' : '四輪・バイク'}対応、インストール不要。教習や技能試験の前に、コースの流れと曲がる位置を確認できます。`,
+    title: (c) => `${c.name}のコースを3Dで練習｜外免切替・技能試験対策（無料）`,
+    description: (c) => `${c.name}のコースをブラウザで走れる無料の3D運転シミュレーター。外免切替の技能確認や一発試験の前に、曲がる位置と進路変更を覚えられます。${c.isBike ? 'バイク' : '四輪・バイク'}対応、時間制限・インストールなし。`,
     heading: (c) => `${c.name}のコースを3Dで練習`,
-    lead: (c) => `上空から見た${c.name}のコースを地面に再現し、運転席や車の後方からの視点で走れます。会員登録もインストールも不要、スマホでもPCでも無料です。`,
+    lead: (c) => `上空から見た${c.name}のコースを地面に再現し、運転席や車の後方からの視点で走れます。外免切替（外国免許の切り替え）の技能確認、仮免・本免の技能試験、教習の復習に。会員登録もインストールも時間制限もなく、スマホでもPCでも無料です。`,
     drive: 'このコースを運転する', driveBike: 'バイクで走る',
     alt: (c) => `${c.name}のコースを上空から見た図`,
     facts: 'コースデータ', width: '収録範囲（横）', depth: '収録範囲（縦）', vehicles: '車種', vehicleList: 'セダン・バイク', views: '視点', viewList: '追従・車内（ミラー付き）・自由視点',
@@ -59,10 +62,13 @@ const COPY = {
     guide: [
       ['コース全体をつかむ', '「自由」視点とミニマップで、外周路、交差点、S字・クランクの位置関係を確認します。'],
       ['低速で走ってみる', '車内視点に切り替え、ウインカー（Q / E）とミラーを使いながら、進路変更と右左折の位置を覚えます。'],
-      ['自分の課題をコースにする', '「コース作成」でルートを描き、一時停止の標識、信号機、コーンを置くと、信号無視や一時不停止、接触が自動で数えられます。'],
+      ['自分の課題をコースにする', '「コース作成」でルートを描き、一時停止の標識、信号機、コーンを置くと、苦手な場所を何度でも走れます。ほかの人のコースをもとに作り変えることもできます。'],
     ],
     communityTitle: 'みんなのコース',
     community: '作ったコースには名前とメッセージを付けて公開できます。ほかの人のコースを走り、「いいね」を送ることもできます。',
+    reportsTitle: '受験した人のホンネ', reportsEmpty: 'この試験場の投稿はまだありません。受験した方は、当たったコースや当日の様子を教えてください。', reportsCta: '投稿を読む・書く',
+    exams: { gaimen: '外免切替', provisional: '仮免技能試験', full: '本免技能試験（一発）', motorcycle: '二輪技能試験', school: '教習所の検定', other: 'その他' },
+    results: { pass: '合格', fail: '不合格' }, anonymous: '匿名',
     relatedTitle: (r) => `${r}のほかのコース`,
     note: '本サイトは個人が運営する非公式の練習ツールで、試験場・警察とは関係ありません。画像の撮影後にコースが変更されている場合があります。受験の際は、必ず現地の案内と最新の公式情報に従ってください。',
     indexTitle: (n) => `運転免許試験場・免許センターのコース一覧（全${n}か所）｜3Dで無料練習`,
@@ -74,10 +80,10 @@ const COPY = {
     brand: 'Japan Driving Test Course Simulator',
     home: 'Simulator', courses: 'All courses',
     regions: { north: 'Hokkaido & Tohoku', kanto: 'Kanto', chubu: 'Chubu', kansai: 'Kansai', west: 'Chugoku & Shikoku', kyushu: 'Kyushu & Okinawa' },
-    title: (c) => `${c.name} Course: Free 3D Practice`,
-    description: (c) => `Drive the ${c.name} (${c.ja}) course in a free 3D browser simulator. ${c.isBike ? 'Motorcycle' : 'Car and motorcycle'}, no install. Learn the layout and turning points before your Japanese driving test.`,
+    title: (c) => `${c.name} Course: Free 3D Gaimen Kirikae Practice`,
+    description: (c) => `Drive the ${c.name} (${c.ja}) course in a free 3D browser simulator. Learn the turns before your gaimen kirikae (license conversion) or practical test. ${c.isBike ? 'Motorcycle' : 'Car and motorcycle'}, no time limit, no install.`,
     heading: (c) => `Practise the ${c.name} course in 3D`,
-    lead: (c) => `The course at ${c.name} (${c.ja}), laid out from an aerial view so you can drive it from behind the car or from the driver's seat. Free on phone and PC, with nothing to install and no account.`,
+    lead: (c) => `The course at ${c.name} (${c.ja}), laid out from an aerial view so you can drive it from behind the car or from the driver's seat. Use it to prepare for the practical part of gaimen kirikae (外免切替, foreign license conversion) or a regular Japanese driving test. Free on phone and PC, with no time limit, nothing to install and no account.`,
     drive: 'Drive this course', driveBike: 'Ride it by motorcycle',
     alt: (c) => `Aerial view of the ${c.name} course`,
     facts: 'Course data', width: 'Area covered (width)', depth: 'Area covered (depth)', vehicles: 'Vehicles', vehicleList: 'Sedan and motorcycle', views: 'Views', viewList: 'Chase, cockpit with mirrors, free camera',
@@ -86,10 +92,13 @@ const COPY = {
     guide: [
       ['Get the overall layout', 'Use the free camera and the mini map to see how the outer loop, junctions, S-bend and crank connect.'],
       ['Drive it slowly', 'Switch to the cockpit view and use the signals (Q / E) and mirrors. Memorise where to change lanes and where to turn.'],
-      ['Turn your weak points into a course', 'Open the course editor, draw a route and place stop signs, signals and cones. Red lights, missed stops and contacts are counted for you.'],
+      ['Turn your weak points into a course', 'Open the course editor, draw a route and place stop signs, signals and cones, then repeat the parts you find hard. You can also build on a course someone else has shared.'],
     ],
     communityTitle: 'Community courses',
     community: 'Give your course a name and a message and publish it. You can also drive courses made by others and like the ones that help.',
+    reportsTitle: 'From people who took the test here', reportsEmpty: 'No stories about this test center yet. If you have taken the test here, tell others which route you were given and how it went.', reportsCta: 'Read or share test-day stories',
+    exams: { gaimen: 'License conversion (gaimen kirikae)', provisional: 'Provisional license test', full: 'Full license test (direct)', motorcycle: 'Motorcycle test', school: 'Driving school test', other: 'Other' },
+    results: { pass: 'Passed', fail: 'Not this time' }, anonymous: 'Anonymous',
     relatedTitle: (r) => `More courses in ${r}`,
     note: 'This is an unofficial practice tool run by an individual, not affiliated with any test center or the police. The course may have changed since the image was taken. On test day, always follow the instructions on site and the latest official information.',
     indexTitle: (n) => `${n} Japanese Driving Test Center Courses in 3D, Free`,
@@ -101,10 +110,10 @@ const COPY = {
     brand: '日本驾照考场 3D 模拟练习',
     home: '模拟器', courses: '全部考场路线',
     regions: { north: '北海道・东北', kanto: '关东', chubu: '中部', kansai: '近畿', west: '中国・四国地区', kyushu: '九州・冲绳' },
-    title: (c) => `${c.name}路线 3D 模拟练习｜免费`,
-    description: (c) => `在浏览器里免费驾驶${c.name}（${c.ja}）的考试路线。支持${c.isBike ? '摩托车' : '轿车和摩托车'}，无需安装。换日本驾照、参加技能考试之前，先熟悉场地布局和转弯位置。`,
+    title: (c) => `${c.name}路线 3D 练习｜外免切替路考（免费不限时）`,
+    description: (c) => `在浏览器里免费驾驶${c.name}（${c.ja}）的考试路线。外免切替（外国驾照换日本驾照）路考或技能考试之前，先记住转弯和变道位置。支持${c.isBike ? '摩托车' : '轿车和摩托车'}，不限时，无需安装。`,
     heading: (c) => `用 3D 练习${c.name}路线`,
-    lead: (c) => `按俯视图还原${c.name}（${c.ja}）的场地，可以从车后或驾驶座视角行驶。手机和电脑都能玩，免费，无需注册和安装。`,
+    lead: (c) => `按俯视图还原${c.name}（${c.ja}）的场地，可以从车后或驾驶座视角行驶。适合准备外免切替的技能确认（路考）、仮免和本免技能考试。手机和电脑都能玩，免费、不限时，无需注册和安装。`,
     drive: '驾驶这条路线', driveBike: '骑摩托车练习',
     alt: (c) => `${c.name}场地俯视图`,
     facts: '场地数据', width: '收录范围（横向）', depth: '收录范围（纵向）', vehicles: '车型', vehicleList: '轿车、摩托车', views: '视角', viewList: '跟车、车内（带后视镜）、自由视角',
@@ -113,10 +122,13 @@ const COPY = {
     guide: [
       ['先看清整体布局', '用“自由”视角和小地图，确认外圈、路口、S 弯和直角弯之间的位置关系。'],
       ['低速走一遍', '切换到车内视角，配合转向灯（Q / E）和后视镜，记住变道和转弯的位置。'],
-      ['把薄弱环节做成路线', '打开“画路线”，画出行驶路线，放上停止标志、信号灯和锥桶，系统会自动统计闯红灯、未停稳和碰撞次数。'],
+      ['把薄弱环节做成路线', '打开“画路线”，画出行驶路线，放上停止标志、信号灯和锥桶，反复练不熟的地方；也可以在别人的路线上接着改。'],
     ],
     communityTitle: '大家的路线',
     community: '做好的路线可以命名、写上留言并发布，也可以驾驶别人的路线，给喜欢的路线点赞。',
+    reportsTitle: '考过的人怎么说', reportsEmpty: '这个考场还没有人留言。如果你在这里考过，来说说抽到哪条路线、现场怎么样吧。', reportsCta: '看考后吐槽 / 我来说两句',
+    exams: { gaimen: '外免切替', provisional: '仮免技能考试', full: '本免技能考试（一发）', motorcycle: '摩托车技能考试', school: '驾校检定', other: '其他' },
+    results: { pass: '合格', fail: '没过' }, anonymous: '匿名',
     relatedTitle: (r) => `${r}的其他考场`,
     note: '本站是个人运营的非官方练习工具，与各考场及警方无关。图片拍摄之后场地可能已有调整，考试当天请以现场指示和最新官方信息为准。',
     indexTitle: (n) => `日本驾照考场路线大全（${n} 个考场）｜3D 免费练习`,
@@ -164,6 +176,56 @@ const courses = mapIds.map((id) => {
   };
 });
 if (new Set(courses.map((c) => c.slug)).size !== courses.length) throw new Error('Duplicate slug');
+
+/* ---------- What visitors have shared ---------- */
+
+const HIDE_AT_FLAGS = 3; // as in public/assets/course-service.js
+const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+const DOCUMENTS = `${emulator ? `http://${emulator}` : 'https://firestore.googleapis.com'}/v1/projects/drive-sim-web/databases/(default)/documents`;
+
+async function query(collection, mapId, order, limit) {
+  const response = await fetch(`${DOCUMENTS}:runQuery`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    signal: AbortSignal.timeout(20000),
+    body: JSON.stringify({ structuredQuery: {
+      from: [{ collectionId: collection }],
+      where: { fieldFilter: { field: { fieldPath: 'mapId' }, op: 'EQUAL', value: { stringValue: mapId } } },
+      orderBy: order.map((fieldPath) => ({ field: { fieldPath }, direction: 'DESCENDING' })),
+      limit,
+    } }),
+  });
+  if (!response.ok) throw new Error(`${collection}: HTTP ${response.status}`);
+  return (await response.json()).filter((row) => row.document).map(({ document }) => ({
+    id: document.name.split('/').pop(),
+    ...Object.fromEntries(Object.entries(document.fields).map(([key, value]) => [key, value.integerValue !== undefined ? Number(value.integerValue) : Object.values(value)[0]])),
+  })).filter((entry) => entry.flags < HIDE_AT_FLAGS);
+}
+
+const community = new Map();
+if (process.argv.includes('--community')) {
+  try {
+    await Promise.all(courses.map(async ({ id }) => {
+      const [reports, shared] = await Promise.all([query('reports', id, ['createdAt'], 30), query('courses', id, ['likes', 'createdAt'], 8)]);
+      community.set(id, { reports, shared });
+    }));
+  } catch (error) {
+    // Deploying yesterday's site without the new posts beats not deploying at all.
+    community.clear();
+    console.warn('::warning::Community content left out:', error.message);
+  }
+}
+
+function reportList(copy, reports) {
+  return `      <ul class="reports">
+${reports.map((report) => `        <li>
+          <p class="tags">${[copy.exams[report.exam] ?? copy.exams.other, report.route, copy.results[report.result]].filter(Boolean).map((tag) => `<span>${escape(tag)}</span>`).join('')}</p>
+          <p>${escape(report.body).replace(/\n/g, '<br />')}</p>
+          <p class="by">${escape(report.author || copy.anonymous)} · <time datetime="${escape(report.createdAt)}">${escape(report.createdAt.slice(0, 10))}</time></p>
+        </li>`).join('\n')}
+      </ul>
+`;
+}
 
 const pageUrl = (lang, slug = '') => `/${lang}/courses/${slug ? `${slug}/` : ''}`;
 const localize = (course, lang) => ({ ...course, name: names[lang].get(course.id), ja: course.id });
@@ -248,6 +310,7 @@ ${courses.filter((c) => c.region === region).map((c) => card(lang, c)).join('\n'
 
   for (const course of courses) {
     const c = localize(course, lang);
+    const shared = community.get(c.id) ?? { reports: [], shared: [] };
     const related = courses.filter((other) => other.region === c.region && other.slug !== c.slug);
     write(`${lang}/courses/${c.slug}/index.html`, layout(lang, c.slug, {
       title: copy.title(c),
@@ -281,9 +344,15 @@ ${copy.guide.map(([title, text]) => `        <li><strong>${escape(title)}</stron
       </ol>
     </section>
     <section>
+      <h2>${escape(copy.reportsTitle)}</h2>
+${shared.reports.length ? reportList(copy, shared.reports) : `      <p>${escape(copy.reportsEmpty)}</p>\n`}      <p class="actions"><a class="ghost" href="${driveUrl(lang, c)}&amp;reports=1">${escape(copy.reportsCta)}</a></p>
+    </section>
+    <section>
       <h2>${escape(copy.communityTitle)}</h2>
       <p>${escape(copy.community)}</p>
-    </section>
+${shared.shared.length ? `      <ul class="shared">
+${shared.shared.map((entry) => `        <li><a href="/${lang}/index.html?course=${encodeURIComponent(entry.id)}">${escape(entry.name)}</a> <small>${escape(entry.author || copy.anonymous)} · ♥ ${entry.likes}</small>${entry.message ? `<br />${escape(entry.message)}` : ''}</li>`).join('\n')}
+      </ul>\n` : ''}    </section>
     <section>
       <h2>${escape(copy.relatedTitle(copy.regions[c.region]))}</h2>
       <ul class="cards">
@@ -308,4 +377,5 @@ ${LANGS.map((lang) => entry(SITE + pageUrl(lang), alternates(''))).join('\n')}
 ${courses.flatMap((c) => LANGS.map((lang) => entry(SITE + pageUrl(lang, c.slug), alternates(c.slug), SITE + c.image))).join('\n')}
 </urlset>
 `);
-console.log(`Wrote ${LANGS.length * (courses.length + 1)} course pages and the sitemap.`);
+const posts = [...community.values()].reduce((sum, { reports, shared }) => sum + reports.length + shared.length, 0);
+console.log(`Wrote ${LANGS.length * (courses.length + 1)} course pages and the sitemap${community.size ? ` with ${posts} community posts` : ''}.`);

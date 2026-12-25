@@ -39,10 +39,10 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-export function createCourseEditor(THREE, { t, onDrive, onPublish, onExit, onChange }) {
+export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onExit, onChange }) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 300);
   camera.up.set(0, 0, -1);
-  const text = (key, values = {}) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, v), t(`course.${key}`));
+  const text = (key, values = {}) => Object.entries(values).reduce((s, [k, v]) => s.replace(`{${k}}`, () => v), t(`course.${key}`));
 
   let isOpen = false, dirty = true;
   let map = { width: 80, height: 45, label: '' };
@@ -75,12 +75,13 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onExit, onCha
   });
   const driveButton = button('editorBtn is-primary', text('editor.drive'), () => onDrive(getCourse()));
   const publishButton = button('editorBtn', text('editor.publish'), () => onPublish(getCourse()));
+  const importButton = button('editorBtn', text('editor.import'), () => onImport());
   const exitButton = button('editorBtn', text('editor.exit'), () => onExit());
   const title = el('strong', { textContent: text('editor.title') });
   const mapLabel = el('span');
   const topBar = el('div', { className: 'editorTop' },
     el('div', { className: 'editorHeading' }, title, mapLabel),
-    el('div', { className: 'editorGroup' }, undoButton, redoButton, clearButton),
+    el('div', { className: 'editorGroup' }, undoButton, redoButton, clearButton, importButton),
     el('div', { className: 'editorGroup' }, exitButton, publishButton, driveButton));
 
   const toolBar = el('div', { className: 'editorTools' });
@@ -234,6 +235,10 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onExit, onCha
           button('editorBtn is-danger', text('props.clearRoute'), () => change(() => { course.route = []; }))));
     }
     properties.hidden = !properties.childElementCount;
+  }
+
+  function syncLabel() {
+    mapLabel.textContent = course.base ? `${map.label} · ${text('publish.basedOn', { name: course.base.name })}` : map.label;
   }
 
   function syncUi() {
@@ -691,13 +696,28 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onExit, onCha
       isOpen = true;
       root.hidden = false;
       document.body.classList.add('course-editing');
-      mapLabel.textContent = map.label;
-      publishButton.hidden = !canPublish;
+      syncLabel();
+      publishButton.hidden = importButton.hidden = !canPublish;
       view = { x: 0, z: 0, scale: Math.min(overlay.clientWidth / map.width, overlay.clientHeight / map.height) * 0.94 };
       tool = course.route.length || course.objects.length ? 'select' : 'route';
       refresh();
       syncUi();
       overlay.focus({ preventScroll: true });
+    },
+    // Which published course this draft continues.
+    setBase(base) {
+      course.base = base;
+      syncLabel();
+      onChange(getCourse());
+    },
+    detachBase() {
+      delete course.base;
+      syncLabel();
+      onChange(getCourse());
+    },
+    // The ground being looked at, for loading map detail.
+    get focus() {
+      return { x: view.x, z: view.z, radius: Math.hypot(overlay.clientWidth, overlay.clientHeight) / 2 / view.scale, scale: view.scale };
     },
     close() {
       cancelDrag();

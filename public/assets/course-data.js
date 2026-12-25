@@ -68,7 +68,10 @@ export function sanitizeCourse(input) {
     if (Object.hasOwn(WALL_TYPES, raw.type)) object.len = round(clamp(isNumber(raw.len) ? raw.len : 2, 1, 80));
     objects.push(object);
   }
-  return { v: COURSE_VERSION, mapId: input.mapId.slice(0, 80), mapWidth, route, objects };
+  const course = { v: COURSE_VERSION, mapId: input.mapId.slice(0, 80), mapWidth, route, objects };
+  // The published course a draft was started from; publishing it extends that course's history.
+  if (/^[\w-]{1,64}$/.test(input.base?.id ?? '')) course.base = { id: input.base.id, name: String(input.base.name ?? '').slice(0, COURSE_LIMITS.name) };
+  return course;
 }
 
 export function parseCourse(json) {
@@ -89,6 +92,30 @@ export function scaleCourse(course, mapWidth) {
     mapWidth,
     route: course.route.map(([x, z]) => [x * k, z * k]),
     objects: course.objects.map((o) => ({ ...o, x: o.x * k, z: o.z * k, ...(o.len ? { len: o.len * k } : {}) })),
+  };
+}
+
+// What changed between two versions, for the edit history. Counts are per object type.
+export function diffCourses(before, after) {
+  const next = scaleCourse(after, before.mapWidth);
+  const isSame = (a, b) => ['kind', 'green', 'yellow', 'red', 'offset'].every((key) => a[key] === b[key])
+    && Math.hypot(a.x - b.x, a.z - b.z) < 0.05 && Math.abs(a.r - b.r) < 0.02 && Math.abs((a.len ?? 0) - (b.len ?? 0)) < 0.05;
+  const left = before.objects.slice();
+  const take = (object, matches) => {
+    const index = left.findIndex((candidate) => candidate.type === object.type && matches(candidate));
+    if (index >= 0) left.splice(index, 1);
+    return index >= 0;
+  };
+  const changed = next.objects.filter((object) => !take(object, (candidate) => isSame(candidate, object)));
+  // Same type but not identical: it was moved or adjusted rather than replaced.
+  const added = changed.filter((object) => !take(object, () => true));
+  const count = (objects) => objects.reduce((counts, { type }) => ({ ...counts, [type]: (counts[type] ?? 0) + 1 }), {});
+  return {
+    added: count(added),
+    removed: count(left),
+    moved: changed.length - added.length,
+    routeChanged: before.route.length !== next.route.length
+      || before.route.some(([x, z], i) => Math.hypot(x - next.route[i][0], z - next.route[i][1]) > 0.05),
   };
 }
 
@@ -187,7 +214,7 @@ export function advanceRoute(samples, index, x, z, { reach = 5, lookAhead = 12 }
   return next;
 }
 
-/* ---------- Collisions and stop lines ---------- */
+/* ---------- Collisions ---------- */
 
 // Offset of a world point in an oriented frame: `along` its heading, `right` of it.
 function toLocal(x, z, frame) {
@@ -216,18 +243,4 @@ export function boxesOverlap(a, b) {
 // A wall runs along the right-hand axis of its heading, centred on x, z.
 export function wallBox(object) {
   return { x: object.x, z: object.z, r: object.r, halfLength: WALL_TYPES[object.type].depth / 2, halfWidth: object.len / 2 };
-}
-
-// Where the vehicle's nose is relative to the stop line of a stop sign or signal.
-// `along` < 0 is still before the line; `inLane` says whether the line applies at all.
-export function stopLinePosition(object, noseX, noseZ, heading) {
-  const { along, right } = toLocal(noseX, noseZ, object);
-  return {
-    along,
-    inLane: right > STOP_LINE.near - 0.6 && right < STOP_LINE.far + 0.6 && Math.cos(heading - object.r) > 0.6,
-  };
-}
-
-export function crossesStopLine(before, after) {
-  return before.inLane && after.inLane && before.along < 0 && after.along >= 0 && after.along - before.along < 3;
 }
