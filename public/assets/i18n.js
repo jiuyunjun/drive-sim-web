@@ -223,6 +223,8 @@ const TRANSLATIONS = {
         overpass: '高架桥',
         railway: '铁路道口',
         pedestrian: '行人',
+        highwall: '高墙',
+        hedge: '高树篱',
       },
       hints: {
         select: '点选后可拖动；拖动路线可插入新的点；拖动空白处平移，滚轮或双指缩放。',
@@ -240,6 +242,8 @@ const TRANSLATIONS = {
         overpass: '从引桥一头拖到另一头放置高架桥，上下都能走：路线从引桥画过去就是上桥，从中间横穿就是桥下。',
         railway: '沿铁轨方向拖动放置道口。会响铃、落杆、过火车；蓝色圆点调路宽。',
         pedestrian: '从路边拖到对面，行人会沿这条线来回过马路；车停到面前时会等一等。',
+        highwall: '挡住视线，用来做看不清的路口。斜着拖就是 L 形，横着或竖着拖就是直的。拖橙色圆点调长度和角度，拖蓝色圆点调另一边。',
+        hedge: '挡住视线，用来做看不清的路口。斜着拖就是 L 形，横着或竖着拖就是直的。拖橙色圆点调长度和角度，拖蓝色圆点调另一边。',
       },
       props: {
         green: '绿灯',
@@ -263,6 +267,9 @@ const TRANSLATIONS = {
         open: '通行时间',
         closed: '关闭时间',
         wait: '路边等待',
+        len2: '另一边长度',
+        radius: '拐角圆弧',
+        flipCorner: '拐角换边',
       },
       signs: {
         stop: '停止（止まれ）',
@@ -608,6 +615,8 @@ const TRANSLATIONS = {
         overpass: 'Overpass',
         railway: 'Rail crossing',
         pedestrian: 'Pedestrian',
+        highwall: 'High wall',
+        hedge: 'Tall hedge',
       },
       hints: {
         select: 'Click to select, drag to move. Drag the route line to add a point. Drag empty space to pan; scroll or pinch to zoom.',
@@ -625,6 +634,8 @@ const TRANSLATIONS = {
         overpass: 'Drag from ramp to ramp to build an overpass. Draw the route along it to go over, or across its middle to go underneath.',
         railway: 'Drag along the track to place a level crossing, with bells, barriers and a train. Blue dots set the road width.',
         pedestrian: 'Drag from kerb to kerb. Someone will walk back and forth along the line, and wait if a vehicle is right in front of them.',
+        highwall: 'Blocks the view, for blind junctions. Drag diagonally for an L, straight for a straight one. The orange dot sets length and angle, the blue dot the other side.',
+        hedge: 'Blocks the view, for blind junctions. Drag diagonally for an L, straight for a straight one. The orange dot sets length and angle, the blue dot the other side.',
       },
       props: {
         green: 'Green',
@@ -648,6 +659,9 @@ const TRANSLATIONS = {
         open: 'Open for',
         closed: 'Closed for',
         wait: 'Waits at the kerb',
+        len2: 'Other side',
+        radius: 'Corner radius',
+        flipCorner: 'Flip corner',
       },
       signs: {
         stop: 'Stop (止まれ)',
@@ -993,6 +1007,8 @@ const TRANSLATIONS = {
         overpass: '高架橋',
         railway: '踏切',
         pedestrian: '歩行者',
+        highwall: '高い塀',
+        hedge: '高い生垣',
       },
       hints: {
         select: 'クリックで選択、ドラッグで移動。ルート線をドラッグすると点を追加。空白をドラッグで移動、ホイールかピンチで拡大縮小。',
@@ -1010,6 +1026,8 @@ const TRANSLATIONS = {
         overpass: '端から端へドラッグして高架橋を設置。橋に沿ってルートを描けば上、中央を横切れば下を通ります。',
         railway: '線路の向きにドラッグして踏切を設置。警報が鳴り、遮断機が下り、電車が通ります。青い丸で道幅を変更。',
         pedestrian: '道の端から反対側へドラッグ。歩行者がその線を往復し、車が目の前にいると待ちます。',
+        highwall: '視界を遮り、見通しの悪い交差点を作れます。斜めにドラッグするとL字、縦横なら直線。オレンジの丸で長さと角度、青い丸でもう一辺を調整。',
+        hedge: '視界を遮り、見通しの悪い交差点を作れます。斜めにドラッグするとL字、縦横なら直線。オレンジの丸で長さと角度、青い丸でもう一辺を調整。',
       },
       props: {
         green: '青',
@@ -1033,6 +1051,9 @@ const TRANSLATIONS = {
         open: '開いている時間',
         closed: '閉じている時間',
         wait: '道端で待つ時間',
+        len2: 'もう一辺の長さ',
+        radius: '角の丸み',
+        flipCorner: '角を反対側へ',
       },
       signs: {
         stop: '止まれ',

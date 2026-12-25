@@ -21,6 +21,14 @@ export const SIGN_KINDS = Object.freeze([
 // Point obstacles fall over when touched; walls stop the vehicle.
 export const POINT_TYPES = Object.freeze(['cone', 'pole']);
 export const WALL_TYPES = Object.freeze({ fence: { depth: 0.4 }, block: { depth: 0.6 } });
+// Tall enough to hide what is coming, for blind junctions. An arm of `len` runs from the
+// corner along the heading, a second one of `len2` to its right (0 for a straight one), and
+// `radius` rounds the corner off.
+export const SCREEN_TYPES = Object.freeze({
+  highwall: { depth: 0.2, len: 8, len2: 8, radius: 2, height: 2.2 },
+  hedge: { depth: 0.9, len: 8, len2: 8, radius: 3, height: 2.2 },
+});
+export const SCREEN_LIMITS = Object.freeze({ minLen: 1, maxLen: 60, maxRadius: 20, minHeight: 1, maxHeight: 4 });
 // Things to drive over. The course stays a flat drawing; these add a height to part of it.
 // `run` is how much of each end is taken up by the climb.
 export const RAMP_TYPES = Object.freeze({
@@ -38,7 +46,7 @@ const DECK_THICKNESS = 0.6;
 const BRIDGE = Object.freeze({ width: 0.3, height: 0.05, run: 0.6 });
 const STEP_UP = 0.6; // surfaces this far above the tyres still count as the same road
 const HEADROOM = 1.9; // what a vehicle needs to fit under a deck
-export const OBJECT_TYPES = Object.freeze(['sign', 'signal', ...POINT_TYPES, ...Object.keys(WALL_TYPES), ...Object.keys(RAMP_TYPES), ...Object.keys(ACTOR_TYPES)]);
+export const OBJECT_TYPES = Object.freeze(['sign', 'signal', ...POINT_TYPES, ...Object.keys(WALL_TYPES), ...Object.keys(SCREEN_TYPES), ...Object.keys(RAMP_TYPES), ...Object.keys(ACTOR_TYPES)]);
 
 export const SIGNAL_DEFAULTS = Object.freeze({ green: 12, yellow: 3, red: 12, offset: 0 });
 // Stop line painted beside a stop sign or signal: metres to the right of the post.
@@ -83,6 +91,14 @@ export function sanitizeCourse(input) {
       object.offset = seconds('offset', 0, 190);
     }
     if (Object.hasOwn(WALL_TYPES, raw.type)) object.len = round(clamp(isNumber(raw.len) ? raw.len : 2, 1, 80));
+    if (Object.hasOwn(SCREEN_TYPES, raw.type)) {
+      const spec = SCREEN_TYPES[raw.type], { minLen, maxLen, maxRadius, minHeight, maxHeight } = SCREEN_LIMITS;
+      const value = (key) => (isNumber(raw[key]) ? raw[key] : spec[key]);
+      object.len = round(clamp(value('len'), minLen, maxLen));
+      object.len2 = value('len2') < minLen ? 0 : round(clamp(value('len2'), minLen, maxLen));
+      object.radius = round(clamp(value('radius'), 0, maxRadius));
+      object.height = round(clamp(value('height'), minHeight, maxHeight));
+    }
     if (Object.hasOwn(RAMP_TYPES, raw.type)) {
       const { len, minLen, maxLen, width, minWidth, maxWidth, height, minHeight, maxHeight, top, grade } = RAMP_TYPES[raw.type];
       object.len = round(clamp(isNumber(raw.len) ? raw.len : len, minLen, maxLen));
@@ -134,6 +150,7 @@ export function scaleCourse(course, mapWidth) {
       // The narrow bridge has a standard size; everything else covers the same part of the map.
       ...(o.len && o.type !== 'bridge' ? { len: o.len * k } : {}),
       ...(o.width ? { width: o.width * k } : {}),
+      ...(o.type in SCREEN_TYPES ? { len2: o.len2 * k, radius: o.radius * k } : {}),
     })),
   };
 }
@@ -142,7 +159,7 @@ export function scaleCourse(course, mapWidth) {
 export function diffCourses(before, after) {
   const next = scaleCourse(after, before.mapWidth);
   const isSame = (a, b) => ['kind', 'green', 'yellow', 'red', 'offset', 'height', 'open', 'closed', 'wait'].every((key) => a[key] === b[key])
-    && Math.hypot(a.x - b.x, a.z - b.z) < 0.05 && Math.abs(a.r - b.r) < 0.02 && Math.abs((a.len ?? 0) - (b.len ?? 0)) < 0.05;
+    && Math.hypot(a.x - b.x, a.z - b.z) < 0.05 && Math.abs(a.r - b.r) < 0.02 && ['len', 'len2', 'radius', 'width'].every((key) => Math.abs((a[key] ?? 0) - (b[key] ?? 0)) < 0.05);
   const left = before.objects.slice();
   const take = (object, matches) => {
     const index = left.findIndex((candidate) => candidate.type === object.type && matches(candidate));
@@ -436,6 +453,39 @@ export function nearestSample(samples, x, z) {
     if (distance < best) { best = distance; index = i; }
   });
   return { index, distance: best };
+}
+
+// Centre line of a high wall or hedge from the end of one arm to the end of the other, as
+// [along the heading, to its right] from the corner. Round corners come out as short steps.
+export function screenPath({ len, len2, radius }) {
+  if (!len2) return [[len, 0], [0, 0]];
+  const r = Math.min(radius, len, len2);
+  if (r < 0.1) return [[len, 0], [0, 0], [0, len2]];
+  const steps = Math.max(4, Math.ceil(r * Math.PI / 2 / 0.6));
+  const arc = Array.from({ length: steps + 1 }, (_, i) => { const a = i / steps * Math.PI / 2; return [r - r * Math.sin(a), r - r * Math.cos(a)]; });
+  return [...(len - r > 0.05 ? [[len, 0]] : []), ...arc, ...(len2 - r > 0.05 ? [[0, len2]] : [])];
+}
+
+export function screenPoint(object, [along, right]) {
+  const sin = Math.sin(object.r), cos = Math.cos(object.r);
+  return { x: object.x + sin * along - cos * right, z: object.z + cos * along + sin * right };
+}
+
+export function screenBoxes(object) {
+  const points = screenPath(object).map((point) => screenPoint(object, point));
+  return points.slice(1).map((b, i) => {
+    const a = points[i];
+    return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, r: Math.atan2(b.x - a.x, b.z - a.z), halfLength: Math.hypot(b.x - a.x, b.z - a.z) / 2, halfWidth: SCREEN_TYPES[object.type].depth / 2 };
+  });
+}
+
+// The corner, heading and arm lengths of a right-angled screen from its two ends and corner.
+export function screenFromCorner(a, b, corner) {
+  const heading = (p) => Math.atan2(p.x - corner.x, p.z - corner.z), reach = (p) => Math.hypot(p.x - corner.x, p.z - corner.z);
+  // The second arm has to be on the right of the first; otherwise start from the other end.
+  const r = heading(a), isRight = -(b.x - corner.x) * Math.cos(r) + (b.z - corner.z) * Math.sin(r) >= 0;
+  const [first, second] = isRight ? [a, b] : [b, a];
+  return { x: corner.x, z: corner.z, r: heading(first), len: reach(first), len2: reach(second) };
 }
 
 // A wall runs along the right-hand axis of its heading, centred on x, z.

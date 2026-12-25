@@ -1,9 +1,9 @@
 // Ties the course pieces to the simulator: opens the editor and drives a course (route,
 // signals, things that can be bumped into). Driving is deliberately not scored.
 import {
-  RAMP_TYPES, WALL_TYPES,
+  RAMP_TYPES, SCREEN_TYPES, WALL_TYPES,
   advanceRoute, boxesOverlap, ceilingAt, circleHitsBox, crossingObstacles, crossingState, emptyCourse, getRouteStartPose, isCourseEmpty, nearestSample,
-  parseCourse, restingLevel, sanitizeCourse, scaleCourse, surfaceAt, wallBox,
+  parseCourse, restingLevel, sanitizeCourse, scaleCourse, screenBoxes, surfaceAt, wallBox,
 } from './course-data.js';
 import { createCourseObjects } from './course-objects.js';
 import { createCourseEditor } from './course-editor.js';
@@ -207,11 +207,14 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     const boxAt = (pose) => ({ x: pose.x, z: pose.z, r: pose.heading, ...size });
     const now = boxAt(vehicle), earlier = boxAt(before);
     const isOnLevel = (height) => Math.abs(height - level) < 1.8;
-    const blockedBy = (item, box) => (item.object.type in WALL_TYPES
-      ? boxesOverlap(box, wallBox(item.object))
-      : circleHitsBox(item.object.x, item.object.z, 0.1, box));
+    const blockedBy = (item, box) => {
+      if (item.object.type in WALL_TYPES) return boxesOverlap(box, wallBox(item.object));
+      // Worked out once: a rounded corner is a dozen pieces.
+      if (item.object.type in SCREEN_TYPES) return (item.boxes ??= screenBoxes(item.object)).some((piece) => boxesOverlap(box, piece));
+      return circleHitsBox(item.object.x, item.object.z, 0.1, box);
+    };
     for (const item of objects.entries) {
-      if (item.knocked || item.object.type in RAMP_TYPES || item.actor || !isOnLevel(item.level) || Math.hypot(item.object.x - now.x, item.object.z - now.z) > 6 + (item.object.len ?? 0) / 2) continue;
+      if (item.knocked || item.object.type in RAMP_TYPES || item.actor || !isOnLevel(item.level) || Math.hypot(item.object.x - now.x, item.object.z - now.z) > 6 + Math.max(item.object.len ?? 0, item.object.len2 ?? 0)) continue;
       if (item.object.type === 'cone' || item.object.type === 'pole') {
         if (!circleHitsBox(item.object.x, item.object.z, 0.15, now)) continue;
         const sign = Math.sign(vehicle.speed) || 1;

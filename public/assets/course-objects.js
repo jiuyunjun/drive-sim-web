@@ -1,6 +1,6 @@
 // Meshes for a course: route ribbon, signs, signals, cones, poles, fences and blocks.
 // Everything of one kind shares geometry and material, so a busy course stays cheap.
-import { RAMP_TYPES, STOP_LINE, WALL_TYPES, nearestSample, overpassColumns, restingLevel, routeLevels, sampleRoute, signalPhase, surfaceAt } from './course-data.js';
+import { RAMP_TYPES, SCREEN_TYPES, STOP_LINE, WALL_TYPES, nearestSample, overpassColumns, restingLevel, routeLevels, sampleRoute, signalPhase, surfaceAt } from './course-data.js';
 import { createStructures } from './course-structures.js';
 
 const RED = '#c8102e', BLUE = '#0b4ea2', WHITE = '#ffffff';
@@ -243,6 +243,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
     root.position.set(object.x, level, object.z);
     root.rotation.y = object.r;
     if (isRamp) root.add(structures.buildRamp(object, columns.filter((column) => column.owner === object)));
+    else if (Object.hasOwn(SCREEN_TYPES, object.type)) root.add(structures.buildScreen(object));
     else if (actor) { /* built above */ } else if (object.type === 'sign') {
       const materials = getSignMaterials(object.kind);
       const front = mesh(geometries.signFace, materials.front);

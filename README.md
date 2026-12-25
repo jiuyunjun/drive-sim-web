@@ -21,7 +21,7 @@ A browser-based 3D driving simulator for practicing Japanese driving test course
 - **Driving aids**: left / center / right mirrors, mini map (drag, zoom, click to teleport), turn signals with sound
 - **Tunable feel**: max speed, steering sensitivity, auto-centering, adjustable acceleration curve, volume
 - **Mobile support**: landscape touch controls (swipe steering, throttle / brake / reverse buttons, optional linear throttle lever), haptic road feedback, installable as a PWA
-- **Course editor**: draw a route (click or freehand), place Japanese road signs, timed traffic signals, cones, poles, barriers, concrete blocks, a narrow bridge (一本橋) and slopes for hill starts, then test drive it from any point. Cones fall over and barriers stop you; driving is not scored
+- **Course editor**: draw a route (click or freehand), place Japanese road signs, timed traffic signals, cones, poles, barriers, concrete blocks, high walls and hedges with rounded corners for blind junctions, a narrow bridge (一本橋), slopes for hill starts, overpasses that can be driven over and under, working level crossings and pedestrians, then test drive it from any point. Cones fall over and barriers stop you; driving is not scored
 - **Community courses**: publish a course with a name, nickname and message, share it by link, rank by likes, or build on someone else's course with every version kept in an edit history (optional Firebase backend, see [Course sharing](#course-sharing))
 - **Test-day stories**: which test center, exam type and route people were given, and how it went
 - **Tiled maps**: a small overview loads first, then full-resolution tiles only around the vehicle
@@ -80,7 +80,7 @@ public/
 scripts/
   serve.py                 Local static server
   generate-map-assets.ps1  Builds .webp + default .json for new map images (needs ImageMagick)
-  test-mobile-experience.mjs   Unit tests: node scripts/test-mobile-experience.mjs
+tests/                     npm test (unit), npm run test:browser, npm run test:firebase (sharing, needs Java 21)
 ```
 
 ### Adding a built-in map
@@ -137,7 +137,7 @@ The course map images in `public/assets/maps/` are based on publicly available c
 - **驾驶辅助**：左 / 中 / 右后视镜，小地图（拖拽、缩放、点击传送），带提示音的转向灯
 - **手感可调**：最高车速、转向灵敏度、方向盘自动回正、可调加速曲线、音量
 - **移动端支持**：横屏触控操作（滑动转向，油门 / 刹车 / 倒车按钮，可选线性油门拨杆）、路面震动反馈，可作为 PWA 安装
-- **路线编辑器**：点击或手绘画出路线，放置日本路标、可调时长的信号灯、锥桶、标杆、围挡、水泥墩、一本桥和坡道（可练坡道起步），从任意一点开始试驾；锥桶会倒、围挡会挡车，但不评价开得好不好
+- **路线编辑器**：点击或手绘画出路线，放置日本路标、可调时长的信号灯、锥桶、标杆、围挡、水泥墩、可做成圆角 L 形的高墙和高树篱（用于看不清的路口）、一本桥、坡道（可练坡道起步）、上下都能走的高架桥、会落杆过车的铁路道口和行人，从任意一点开始试驾；锥桶会倒、围挡会挡车，但不评价开得好不好
 - **大家的路线**：给路线命名、署名、留言后发布，用链接分享，按点赞数排行；也可以在别人的路线上接着改，每一版都留在修改链里（后端为可选的 Firebase，见[路线分享](#路线分享)）
 - **考后吐槽**：在哪个考场、考什么、抽到哪条路线、现场怎么样
 - **地图分块加载**：先加载小尺寸全图，再只加载车辆附近的高清切块
@@ -196,10 +196,9 @@ public/
 scripts/
   serve.py                 本地静态服务器
   generate-map-assets.ps1  为新地图生成 .webp 和默认 .json（需要 ImageMagick）
-  test-mobile-experience.mjs   单元测试：node scripts/test-mobile-experience.mjs
-  test-course-data.mjs     单元测试：node scripts/test-course-data.mjs
   build-course-pages.mjs   生成考场页面与 sitemap.xml
 firestore.rules            路线分享的安全规则
+tests/                     npm test（单元）、npm run test:browser（浏览器）、npm run test:firebase（分享功能，需要 Java 21）
 ```
 
 ### 添加内置地图

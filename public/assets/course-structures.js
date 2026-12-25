@@ -1,6 +1,6 @@
 // The larger pieces of a course: slopes, narrow bridges, overpasses, level crossings and
 // the people who walk across. Geometry in the object's own frame: +Z is its heading.
-import { CROSSING, RAMP_TYPES, crossingState, pedestrianState, rampProfile, rampSize, rampUnderside } from './course-data.js';
+import { CROSSING, RAMP_TYPES, SCREEN_TYPES, crossingState, pedestrianState, rampProfile, rampSize, rampUnderside, screenPath } from './course-data.js';
 import { softBox } from './soft-shapes.js';
 
 export function createStructures(THREE, mergeGeometries, { paint, mesh, solid, linePaint }) {
@@ -82,6 +82,80 @@ export function createStructures(THREE, mergeGeometries, { paint, mesh, solid, l
       }
     }
     const item = mesh(join(parts), rampMaterial);
+    item.userData.ownsGeometry = true;
+    return item;
+  }
+
+  /* ---------- High walls and hedges ---------- */
+
+  // Even steps along the centre line, with the direction across it at each: [x, z, nx, nz].
+  function stations(object, step) {
+    const path = screenPath(object).map(([along, right]) => [-right, along]), points = [];
+    for (let i = 1; i < path.length; i += 1) {
+      const [a, b] = [path[i - 1], path[i]], count = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+      for (let k = i === 1 ? 0 : 1; k <= count; k += 1) points.push([a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count]);
+    }
+    return points.map(([x, z], i) => {
+      const a = points[Math.max(0, i - 1)], b = points[Math.min(points.length - 1, i + 1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [x, z, (b[1] - a[1]) / length, -(b[0] - a[0]) / length];
+    });
+  }
+  const scatter = (a, b = 0) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+
+  function buildScreen(object) {
+    const position = [], colors = [], tint = new THREE.Color();
+    const quad = (a, b, c, d, color) => {
+      position.push(...a, ...b, ...c, ...a, ...c, ...d);
+      for (let i = 0; i < 6; i += 1) colors.push(color.r, color.g, color.b);
+    };
+    const half = SCREEN_TYPES[object.type].depth / 2;
+    if (object.type === 'highwall') {
+      // Concrete blocks, 40 x 20 cm, each a slightly different grey, under a coping.
+      const line = stations(object, 0.4), rows = Math.max(1, Math.round(object.height / 0.2)), rise = object.height / rows;
+      const at = ([x, z, nx, nz], offset, y) => [x + nx * offset, y, z + nz * offset];
+      for (let i = 1; i < line.length; i += 1) {
+        for (let row = 0; row < rows; row += 1) {
+          tint.set('#b7b3aa').multiplyScalar(0.84 + scatter(i, row) * 0.2);
+          for (const side of [1, -1]) {
+            const [p, q] = side > 0 ? [line[i - 1], line[i]] : [line[i], line[i - 1]];
+            quad(at(p, half * side, row * rise), at(q, half * side, row * rise), at(q, half * side, (row + 1) * rise), at(p, half * side, (row + 1) * rise), tint);
+          }
+        }
+        tint.set('#8f8b83');
+        const top = object.height + 0.06, wide = half + 0.05, [p, q] = [line[i - 1], line[i]];
+        quad(at(p, wide, top), at(q, wide, top), at(q, -wide, top), at(p, -wide, top), tint);
+        for (const side of [1, -1]) {
+          const [a, b] = side > 0 ? [p, q] : [q, p];
+          quad(at(a, wide * side, object.height - 0.03), at(b, wide * side, object.height - 0.03), at(b, wide * side, top), at(a, wide * side, top), tint);
+        }
+      }
+      for (const [end, side] of [[line[0], -1], [line.at(-1), 1]]) quad(at(end, half * side, 0), at(end, -half * side, 0), at(end, -half * side, object.height), at(end, half * side, object.height), tint.set('#a5a199'));
+    } else {
+      // Clipped hedge: a rounded section with its surface roughened leaf by leaf.
+      const line = stations(object, 0.3), around = 11;
+      const ring = line.map(([x, z, nx, nz], i) => {
+        const end = Math.min(i, line.length - 1 - i), narrow = end === 0 ? 0.55 : end === 1 ? 0.9 : 1;
+        return Array.from({ length: around + 1 }, (_, j) => {
+          const a = Math.PI * j / around, rough = 1 + (scatter(i * 1.3, j) - 0.5) * 0.16;
+          const offset = Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.4 * half * narrow * rough;
+          return [x + nx * offset, Math.sin(a) ** 0.4 * object.height * (end === 0 ? 0.93 : 1) * (1 + (rough - 1) * 0.35), z + nz * offset];
+        });
+      });
+      for (let i = 1; i < ring.length; i += 1) for (let j = 0; j < around; j += 1) {
+        tint.set(j > 2 && j < 8 ? '#5f7a3c' : '#466030').multiplyScalar(0.72 + scatter(i, j * 7) * 0.5);
+        quad(ring[i - 1][j], ring[i][j], ring[i][j + 1], ring[i - 1][j + 1], tint);
+      }
+      for (const [end, isFirst] of [[ring[0], true], [ring.at(-1), false]]) for (let j = 1; j < around; j += 1) {
+        const [a, b] = isFirst ? [end[j], end[j + 1]] : [end[j + 1], end[j]];
+        tint.set('#466030').multiplyScalar(0.8 + scatter(j, 3) * 0.3);
+        quad(end[0], a, b, b, tint);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.computeVertexNormals();
+    const item = mesh(geometry, armMaterial);
     item.userData.ownsGeometry = true;
     return item;
   }
@@ -255,5 +329,5 @@ export function createStructures(THREE, mergeGeometries, { paint, mesh, solid, l
     };
   }
 
-  return { isRamp: (type) => Object.hasOwn(RAMP_TYPES, type), buildRamp, buildRailway, buildPedestrian };
+  return { isRamp: (type) => Object.hasOwn(RAMP_TYPES, type), buildRamp, buildScreen, buildRailway, buildPedestrian };
 }
