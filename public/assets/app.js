@@ -1714,6 +1714,10 @@ function setView(nextView) {
     state.lookDragPointerId = null;
   }
 
+  // Only the cabin needs a close near plane; a farther one keeps thin layers on the road
+  // (lines, ramps, the route) from flickering in the distance.
+  camera.near = nextView === 'cockpit' ? 0.05 : 0.3;
+  camera.updateProjectionMatrix();
   controls.enabled = isOrbit;
   viewModeEl.textContent = VIEW_LABELS[nextView];
   syncQuickViewButtons();

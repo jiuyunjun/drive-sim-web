@@ -126,7 +126,7 @@ export function createCourseObjects(THREE, mergeGeometries) {
   const tube = (top, bottom, h, y, color, segments = 16) => paint(new THREE.CylinderGeometry(top, bottom, h, segments).translate(0, y, 0), color);
 
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0 });
-  const onGround = { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
+  const onGround = { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 };
   const linePaint = new THREE.MeshLambertMaterial({ color: 0xf4f4f0, ...onGround });
 
   const geometries = {
@@ -229,12 +229,13 @@ export function createCourseObjects(THREE, mergeGeometries) {
     flat.computeVertexNormals();
     return paint(flat, color);
   }
-  const rampMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  const rampMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   function buildRamp(object) {
     const half = rampSize(object).width / 2;
     const strips = object.type === 'bridge'
-      ? [rampStrip(object, -half, half, 0, '#8f979c', true), rampStrip(object, -half, -half + 0.035, 0.003, '#f2c22b'), rampStrip(object, half - 0.035, half, 0.003, '#f2c22b')]
-      : [rampStrip(object, -half, half, 0, '#55585b', true), ...[-1, 1].flatMap((side) => {
+      ? [rampStrip(object, -half + 0.035, half - 0.035, 0, '#8f979c'), rampStrip(object, -half, -half + 0.035, 0, '#f2c22b', true), rampStrip(object, half - 0.035, half, 0, '#f2c22b', true)]
+      // The road stops at the kerbs and only the kerbs have walls: two walls in one plane flicker.
+      : [rampStrip(object, -half + 0.18, half - 0.18, 0, '#55585b'), ...[-1, 1].flatMap((side) => {
         const outer = side * half, inner = side * (half - 0.18), line = side * (half - 0.45), lineEnd = side * (half - 0.6);
         return [rampStrip(object, Math.min(outer, inner), Math.max(outer, inner), 0.14, '#c9c8c2', true), rampStrip(object, Math.min(line, lineEnd), Math.max(line, lineEnd), 0.012, '#f1f1ec')];
       })];

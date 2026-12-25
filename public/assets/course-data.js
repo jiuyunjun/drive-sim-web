@@ -25,7 +25,7 @@ export const WALL_TYPES = Object.freeze({ fence: { depth: 0.4 }, block: { depth:
 // `run` is how much of each end is taken up by the climb.
 export const RAMP_TYPES = Object.freeze({
   bridge: { len: 15, minLen: 5, maxLen: 30 }, // 一本橋: 30 cm wide, 5 cm high, as in the test
-  slope: { len: 36, minLen: 12, maxLen: 80, width: 7, height: 1.5 },
+  slope: { len: 36, minLen: 12, maxLen: 80, width: 7, minWidth: 3, maxWidth: 20, height: 1.5 },
 });
 const BRIDGE = Object.freeze({ width: 0.3, height: 0.05, run: 0.6 });
 const SLOPE_TOP_SHARE = 0.17;
@@ -76,10 +76,10 @@ export function sanitizeCourse(input) {
     }
     if (Object.hasOwn(WALL_TYPES, raw.type)) object.len = round(clamp(isNumber(raw.len) ? raw.len : 2, 1, 80));
     if (Object.hasOwn(RAMP_TYPES, raw.type)) {
-      const { len, minLen, maxLen, width, height } = RAMP_TYPES[raw.type];
+      const { len, minLen, maxLen, width, minWidth, maxWidth, height } = RAMP_TYPES[raw.type];
       object.len = round(clamp(isNumber(raw.len) ? raw.len : len, minLen, maxLen));
       if (raw.type === 'slope') {
-        object.width = round(clamp(isNumber(raw.width) ? raw.width : width, 3, 12));
+        object.width = round(clamp(isNumber(raw.width) ? raw.width : width, minWidth, maxWidth));
         // A short slope cannot be a high one: nothing steeper than a car could climb.
         const highest = object.len * (1 - SLOPE_TOP_SHARE) / 2 * MAX_GRADE;
         object.height = Math.floor(clamp(isNumber(raw.height) ? raw.height : height, 0.3, Math.min(3, highest)) * 100) / 100;

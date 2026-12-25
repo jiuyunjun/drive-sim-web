@@ -25,6 +25,7 @@ const TOOL_ICONS = {
 const ACCENT = '#5fe0b4';
 // From a sign to the little car that shows, and sets, where its traffic comes from.
 const HANDLE_DISTANCE = 62;
+const START_HANDLE = 50; // from the start car to the knob that turns it
 const MAX_HISTORY = 60;
 
 const headingFrom = (dx, dz) => Math.atan2(dx, dz);
@@ -187,6 +188,17 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     setSelection(null);
   }
 
+  function rotateStart(step) {
+    const pose = getStart();
+    if (!pose) return;
+    start = { ...pose, heading: pose.heading + step };
+    dirty = true;
+    syncProperties();
+  }
+
+  // Middle of a slope's long edges, where its width can be dragged.
+  const slopeSides = (o) => [-1, 1].map((side) => ({ x: o.x - Math.cos(o.r) * side * o.width / 2, z: o.z + Math.sin(o.r) * side * o.width / 2 }));
+
   function rotateSelected(step) {
     const object = selectedObject();
     if (!object) return;
@@ -243,8 +255,8 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       }
       if (object.type === 'bridge') properties.append(slider('len', object, RAMP_TYPES.bridge.minLen, RAMP_TYPES.bridge.maxLen, 'm'));
       if (object.type === 'slope') {
-        const { minLen, maxLen } = RAMP_TYPES.slope;
-        properties.append(slider('len', object, minLen, maxLen, 'm'), slider('width', object, 3, 12, 'm', 0.5), slider('height', object, 0.3, 3, 'm', 0.1), el('small', { textContent: text('props.slopeNote') }));
+        const { minLen, maxLen, minWidth, maxWidth } = RAMP_TYPES.slope;
+        properties.append(slider('len', object, minLen, maxLen, 'm'), slider('width', object, minWidth, maxWidth, 'm', 0.5), slider('height', object, 0.3, 3, 'm', 0.1), el('small', { textContent: text('props.slopeNote') }));
       }
       if (object.type === 'sign' || object.type === 'signal') {
         actions.append(button('editorBtn', text('props.flip'), () => rotateSelected(Math.PI)));
@@ -263,6 +275,12 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
         button('editorBtn is-danger', text('editor.delete'), removeSelected));
     } else if (tool === 'start') {
       properties.append(el('strong', { textContent: text('props.start') }));
+      if (getStart()) {
+        properties.append(el('div', { className: 'editorGroup' },
+          button('editorBtn', '⟲ 15°', () => rotateStart(Math.PI / 12)),
+          button('editorBtn', '⟳ 15°', () => rotateStart(-Math.PI / 12)),
+          button('editorBtn', text('props.flip'), () => rotateStart(Math.PI))));
+      }
       if (start) properties.append(button('editorBtn', text('props.startReset'), () => { start = null; dirty = true; syncProperties(); }));
     } else if (tool === 'sign') {
       properties.append(el('strong', { textContent: text('props.pickSign') }), signPicker(signKind, (kind) => {
@@ -350,6 +368,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       if (SPANS[object.type]) {
         const end = spanEnds(object).findIndex((p) => near(toScreen(p.x, p.z)));
         if (end >= 0) return { kind: 'end', index: selection.index, end };
+        if (object.type === 'slope' && slopeSides(object).some((p) => near(toScreen(p.x, p.z)))) return { kind: 'side', index: selection.index };
       } else if (object.type === 'sign' || object.type === 'signal') {
         const at = toScreen(object.x, object.z);
         if (near({ x: at.x - Math.sin(object.r) * HANDLE_DISTANCE, y: at.y - Math.cos(object.r) * HANDLE_DISTANCE })) return { kind: 'rotate', index: selection.index };
@@ -357,7 +376,11 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     if (tool === 'select' || tool === 'start') {
       const car = getStart();
-      if (car && (start || tool === 'start') && near(toScreen(car.x, car.z), reach + 4)) return { kind: 'start' };
+      if (car && (start || tool === 'start')) {
+        const at = toScreen(car.x, car.z);
+        if (near({ x: at.x + Math.sin(car.heading) * START_HANDLE, y: at.y + Math.cos(car.heading) * START_HANDLE })) return { kind: 'turn' };
+        if (near(at, reach + 4)) return { kind: 'start' };
+      }
     }
     // Ramps are large and lie flat: whatever stands on them is picked first.
     const order = course.objects.map((_, i) => i).sort((a, b) => (course.objects[a].type in RAMP_TYPES) - (course.objects[b].type in RAMP_TYPES) || b - a);
@@ -461,9 +484,11 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     const hit = hitTest(at.x, at.y, reach);
 
-    if (hit?.kind === 'start' || tool === 'start') {
-      if (!hit) placeStart(start0, reach);
-      drag = { mode: hit ? 'start' : 'aim', start: at, reach };
+    const onStart = hit?.kind === 'start' || hit?.kind === 'turn';
+    if (onStart || tool === 'start') {
+      if (hit?.kind === 'turn') start = { ...getStart() };
+      if (!onStart) placeStart(start0, reach);
+      drag = { mode: onStart ? hit.kind : 'aim', start: at, reach };
       syncProperties();
       return;
     }
@@ -550,6 +575,12 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
       object.r = headingFrom(object.x - world.x, object.z - world.z);
     } else if (drag.mode === 'start') {
       placeStart(world, drag.reach);
+    } else if (drag.mode === 'turn') {
+      start.heading = headingFrom(world.x - start.x, world.z - start.z);
+    } else if (drag.mode === 'side') {
+      const object = course.objects[drag.index], { minWidth, maxWidth } = RAMP_TYPES.slope;
+      const across = Math.abs((object.x - world.x) * Math.cos(object.r) + (world.z - object.z) * Math.sin(object.r));
+      object.width = Math.min(maxWidth, Math.max(minWidth, Math.round(across * 4) / 2));
     } else if (drag.mode === 'aim') {
       if (Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 14) start.heading = headingFrom(world.x - start.x, world.z - start.z);
     } else if (drag.mode === 'end') {
@@ -605,7 +636,7 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     else if (command && key === 'y') { event.preventDefault(); redo(); }
     else if (command) return;
     else if (key === 'delete' || key === 'backspace') { event.preventDefault(); removeSelected(); }
-    else if (key === 'r') rotateSelected(event.shiftKey ? -Math.PI / 12 : Math.PI / 12);
+    else if (key === 'r') (tool === 'start' ? rotateStart : rotateSelected)(event.shiftKey ? -Math.PI / 12 : Math.PI / 12);
     else if (key === 'escape') { if (selection) setSelection(null); else setTool('select'); }
   });
 
@@ -724,8 +755,12 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     if (!pose || (!start && tool !== 'start')) return;
     const at = toScreen(pose.x, pose.z);
     dot(at.x, at.y, 25, 'rgba(117, 201, 237, 0.28)', '#75c9ed', 2);
-    drawCar(at.x, at.y, pose.heading, Math.max(36, 4.4 * view.scale), '#75c9ed');
-    caption(text('editor.startLabel'), at.x, at.y - 38);
+    // The knob in front of the nose turns the car.
+    const knob = { x: at.x + Math.sin(pose.heading) * START_HANDLE, y: at.y + Math.cos(pose.heading) * START_HANDLE };
+    strokePath([at, knob], '#75c9ed', 3);
+    drawCar(at.x, at.y, pose.heading, Math.min(64, Math.max(36, 4.4 * view.scale)), '#75c9ed');
+    dot(knob.x, knob.y, 9, '#fff', '#2f9fd0', 3);
+    caption(text('editor.startLabel'), at.x, at.y + (Math.cos(pose.heading) < -0.5 ? 40 : -40));
   }
 
   function drawRamp(o, isSelected) {
@@ -762,7 +797,8 @@ export function createCourseEditor(THREE, { t, onDrive, onPublish, onImport, onE
     }
     ctx.restore();
     if (isSelected) {
-      if (o.type === 'slope') caption(text('props.heightLabel', { n: o.height.toFixed(1) }), at.x, at.y);
+      if (o.type === 'slope') caption(text('props.sizeLabel', { w: o.width.toFixed(1), h: o.height.toFixed(1) }), at.x, at.y);
+      if (o.type === 'slope') slopeSides(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 7, '#fff', '#2f9fd0', 3));
       spanEnds(o).map((p) => toScreen(p.x, p.z)).forEach((p) => dot(p.x, p.y, 8, '#fff', '#ffa826', 3));
     }
   }
