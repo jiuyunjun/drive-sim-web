@@ -309,10 +309,15 @@ export function createCourseMode(THREE, mergeGeometries, host) {
 
   /* ---------- Entry points ---------- */
 
+  const entryButton = (name, onclick) => {
+    const node = button('courseEntryBtn', text(`entry.${name}Short`), onclick);
+    node.append(el('small', { textContent: text(`entry.${name}Note`) }));
+    return node;
+  };
   host.menuParent.append(
-    button('courseEntryBtn is-edit', text('entry.editShort'), () => openEditor()),
-    button('courseEntryBtn is-community', text('entry.communityShort'), () => community.openCourses()),
-    button('courseEntryBtn is-reports', text('entry.reportsShort'), () => community.openReports({ mapId: host.getMap().id })));
+    entryButton('edit', () => openEditor()),
+    entryButton('community', () => community.openCourses()),
+    entryButton('reports', () => community.openReports({ mapId: host.getMap().id })));
   host.quickParent.append(
     button('quickViewBtn', text('entry.editShort'), () => openEditor(entry ? null : active)),
     button('quickViewBtn', text('entry.communityShort'), () => community.openCourses()),

@@ -137,8 +137,8 @@ const TRANSLATIONS = {
       throttleLever: '线性油门拉杆',
     },
     rotate: {
-      title: '请横屏使用',
-      description: '手机端默认按横屏布局设计，旋转设备后继续。',
+      title: '把手机横过来',
+      description: '左手打方向，右手踩油门。如果转不动，看看是不是锁了竖屏。',
     },
     loading: {
       label: '地图加载中',
@@ -190,6 +190,9 @@ const TRANSLATIONS = {
         editShort: '画路线',
         communityShort: '大家的路线',
         reportsShort: '考后吐槽',
+        editNote: '抽到哪条画哪条，也能摆信号灯和高墙',
+        communityNote: '开别人画的，觉得不对就接着改',
+        reportsNote: '抽到哪条路线、考官严不严，来说两句',
       },
       editor: {
         title: '路线编辑',
@@ -529,8 +532,8 @@ const TRANSLATIONS = {
       throttleLever: 'Linear throttle lever',
     },
     rotate: {
-      title: 'Use Landscape Mode',
-      description: 'The mobile layout is designed for landscape play. Rotate your device to continue.',
+      title: 'Turn your phone sideways',
+      description: 'Left thumb steers, right thumb drives. Nothing happens? Check your rotation lock.',
     },
     loading: {
       label: 'Loading map',
@@ -582,6 +585,9 @@ const TRANSLATIONS = {
         editShort: 'Design',
         communityShort: 'Community',
         reportsShort: 'Test stories',
+        editNote: 'Draw the route you were given. Add signals and walls',
+        communityNote: 'Drive what others drew, then make it better',
+        reportsNote: 'Which route? Was the examiner strict? Tell us',
       },
       editor: {
         title: 'Course editor',
@@ -921,8 +927,8 @@ const TRANSLATIONS = {
       throttleLever: '線形アクセルレバー',
     },
     rotate: {
-      title: '横向きでご利用ください',
-      description: 'モバイル表示は横画面前提です。端末を回転して続行してください。',
+      title: 'スマホを横にしてください',
+      description: '左手でハンドル、右手でアクセル。回らないときは、画面の向きのロックを確認してください。',
     },
     loading: {
       label: 'マップを読み込み中',
@@ -974,6 +980,9 @@ const TRANSLATIONS = {
         editShort: 'コース作成',
         communityShort: 'みんなのコース',
         reportsShort: '受験のホンネ',
+        editNote: '当たったコースを描く。信号や塀も置けます',
+        communityNote: '人のコースを走る。直して出し直してもOK',
+        reportsNote: 'どのコースが出た？試験官は？ひとことどうぞ',
       },
       editor: {
         title: 'コース編集',

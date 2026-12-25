@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#091118" />
+  <meta name="theme-color" content="#fcfdf9" />
   <meta name="description" content="試験場・免許センターのコース練習ができる運転シミュレーター・ゲーム。四輪・バイク対応、地図アップロード対応、日本語・英語・中文ページあり。" />
   <meta name="robots" content="index,follow" />
   <meta property="og:type" content="website" />
@@ -30,358 +30,40 @@
     gtag('js', new Date());
     gtag('config', 'G-03R8H6QX5F');
   </script>
+  <link rel="stylesheet" href="./assets/theme.css" />
+  <link rel="stylesheet" href="./assets/pages.css" />
   <style>
-    :root {
-      color-scheme: dark;
-      font-family: Arial, "Microsoft YaHei", sans-serif;
+    .opening { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px 52px; align-items: center; padding: 34px 0 18px; }
+    .opening h1 { margin: 0 0 16px; font-size: clamp(36px, 5.4vw, 58px); line-height: 1.24; }
+    .opening h1:lang(ja) { font-size: clamp(32px, 4vw, 46px); }
+    .opening .lead { font-size: 17px; }
+    .opening .cta { padding: 14px 30px; font-size: 22px; }
+    .opening .ghost { padding: 14px 20px; }
+    .prints { position: relative; padding-bottom: 21%; }
+    .print { margin: 0; padding: 9px 9px 0; background: #fff; border: 1px solid var(--rule); box-shadow: 0 3px 12px #14281e2b; }
+    .print > div { position: relative; }
+    .print img { display: block; width: 100%; height: auto; }
+    .print svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .print:not(.is-drive) figcaption { padding-right: 44%; }
+    .print figcaption { padding: 6px 4px 9px; font: 15px/1.4 var(--hand); color: var(--ink); }
+    .print.is-drive { position: absolute; right: -10px; bottom: 0; width: 43%; rotate: 2.2deg; }
+    .pen { fill: none; stroke: var(--pen); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: draw 3.2s .5s ease-in-out both; }
+    .penMark { fill: none; stroke: var(--pen); stroke-width: 1.3; stroke-linecap: round; }
+    @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) { .pen { animation: none; } }
+    .maker { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .maker img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; }
+    .maker p { margin: 0 0 8px; }
+    .copyId { padding: 0; border: 0; background: none; color: var(--green-deep); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+    .copyId:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+    #rootWechatCopyHint { font-size: 13px; color: var(--ink-soft); }
+    @media (max-width: 820px) {
+      .opening { grid-template-columns: minmax(0, 1fr); padding-top: 18px; }
+      .prints { padding-bottom: 26%; }
+      .print.is-drive { right: 0; width: 46%; }
+      .print figcaption { font-size: 13.5px; }
     }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 32px 18px;
-      background:
-        radial-gradient(circle at top, rgba(90, 165, 214, 0.16), transparent 38%),
-        linear-gradient(180deg, #081017, #101c25 58%, #0c141b);
-      color: #eef7ff;
-    }
-
-    main {
-      width: min(980px, 100%);
-      margin: 0 auto;
-      display: grid;
-      gap: 18px;
-    }
-
-    .heroCard,
-    .copyCard {
-      padding: 24px 22px;
-      border-radius: 22px;
-      background: rgba(8, 14, 20, 0.82);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
-      backdrop-filter: blur(12px);
-    }
-
-    .brandBadge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: #dcecf7;
-      font-size: 12px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      text-decoration: none;
-    }
-
-    .brandBadge:hover,
-    .brandBadge:focus-visible {
-      background: rgba(255, 255, 255, 0.12);
-    }
-
-    h1,
-    h2 {
-      margin: 0 0 10px;
-    }
-
-    p {
-      margin: 0;
-      color: #bdd3e2;
-      line-height: 1.6;
-    }
-
-    .heroLead {
-      margin-bottom: 18px;
-    }
-
-    .links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin: 18px 0 16px;
-    }
-
-    .links a {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 138px;
-      min-height: 54px;
-      color: #eef7ff;
-      text-decoration: none;
-      padding: 0 18px;
-      border-radius: 18px;
-      border: 1px solid rgba(143, 204, 255, 0.34);
-      background:
-        linear-gradient(135deg, rgba(89, 180, 255, 0.18), rgba(255, 255, 255, 0.05)),
-        rgba(255, 255, 255, 0.08);
-      box-shadow:
-        0 14px 28px rgba(0, 0, 0, 0.24),
-        inset 0 1px 0 rgba(255, 255, 255, 0.18);
-      font-size: 15px;
-      font-weight: 700;
-      line-height: 1.1;
-      letter-spacing: 0.01em;
-      overflow: hidden;
-      isolation: isolate;
-      transition:
-        transform 0.22s ease,
-        border-color 0.22s ease,
-        box-shadow 0.22s ease,
-        background 0.22s ease;
-      animation: entryFloat 4.8s ease-in-out infinite;
-    }
-
-    .links a::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background:
-        radial-gradient(circle at top left, rgba(255, 255, 255, 0.16), transparent 48%),
-        linear-gradient(135deg, rgba(76, 167, 255, 0.14), rgba(255, 255, 255, 0));
-      z-index: -2;
-    }
-
-    .links a::after {
-      content: "";
-      position: absolute;
-      top: -140%;
-      left: -32%;
-      width: 38%;
-      height: 280%;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
-      transform: rotate(20deg);
-      z-index: -1;
-      animation: entrySweep 3.9s ease-in-out infinite;
-    }
-
-    .links a:nth-child(2) {
-      animation-delay: 0.16s;
-    }
-
-    .links a:nth-child(2)::after {
-      animation-delay: 0.24s;
-    }
-
-    .links a:nth-child(3) {
-      animation-delay: 0.32s;
-    }
-
-    .links a:nth-child(3)::after {
-      animation-delay: 0.4s;
-    }
-
-    .links a:hover,
-    .links a:focus-visible {
-      transform: translateY(-3px) scale(1.02);
-      border-color: rgba(177, 224, 255, 0.72);
-      background:
-        linear-gradient(135deg, rgba(89, 180, 255, 0.28), rgba(255, 255, 255, 0.08)),
-        rgba(255, 255, 255, 0.1);
-      box-shadow:
-        0 18px 34px rgba(0, 0, 0, 0.3),
-        0 0 0 1px rgba(184, 229, 255, 0.18),
-        inset 0 1px 0 rgba(255, 255, 255, 0.26);
-    }
-
-    .links a:focus-visible {
-      outline: 2px solid rgba(202, 236, 255, 0.92);
-      outline-offset: 3px;
-    }
-
-    .links a:active {
-      transform: translateY(-1px) scale(0.99);
-    }
-
-    .highlights {
-      margin: 0;
-      padding-left: 18px;
-      color: #d3e4ef;
-      line-height: 1.7;
-    }
-
-    .promoLink {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 16px;
-      color: #eef7ff;
-      text-decoration: none;
-      padding: 12px 16px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-    }
-
-    .promoLink strong {
-      display: block;
-      font-size: 15px;
-    }
-
-    .promoLink span {
-      display: block;
-      color: #bdd3e2;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .brandFooter {
-      display: grid;
-      gap: 14px;
-      justify-items: start;
-    }
-
-    .brandFooter > a {
-      display: block;
-      width: 100%;
-    }
-
-    .brandFooter img {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-
-    .contactLine {
-      color: #c9dbe7;
-      font-size: 14px;
-      line-height: 1.6;
-    }
-
-    .contactLine a {
-      color: #eef7ff;
-      text-decoration: none;
-    }
-
-    .contactStack {
-      display: grid;
-      gap: 12px;
-      width: 100%;
-    }
-
-    .contactCopyBtn {
-      display: grid;
-      gap: 5px;
-      width: min(100%, 360px);
-      padding: 14px 16px;
-      border-radius: 18px;
-      border: 1px solid rgba(143, 204, 255, 0.28);
-      background:
-        linear-gradient(135deg, rgba(89, 180, 255, 0.14), rgba(255, 255, 255, 0.04)),
-        rgba(255, 255, 255, 0.05);
-      box-shadow:
-        0 16px 28px rgba(0, 0, 0, 0.22),
-        inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      color: #eef7ff;
-      text-align: left;
-      cursor: pointer;
-      transition:
-        transform 0.2s ease,
-        border-color 0.2s ease,
-        box-shadow 0.2s ease,
-        background 0.2s ease;
-    }
-
-    .contactCopyBtn:hover,
-    .contactCopyBtn:focus-visible {
-      transform: translateY(-2px);
-      border-color: rgba(177, 224, 255, 0.62);
-      box-shadow:
-        0 18px 32px rgba(0, 0, 0, 0.26),
-        0 0 0 1px rgba(184, 229, 255, 0.14),
-        inset 0 1px 0 rgba(255, 255, 255, 0.18);
-    }
-
-    .contactCopyBtn:focus-visible {
-      outline: 2px solid rgba(202, 236, 255, 0.92);
-      outline-offset: 3px;
-    }
-
-    .contactCopyBtn:active {
-      transform: translateY(0);
-    }
-
-    .contactCopyBtn[data-copy-state="success"] {
-      border-color: rgba(98, 214, 151, 0.68);
-      background:
-        linear-gradient(135deg, rgba(56, 171, 109, 0.18), rgba(255, 255, 255, 0.04)),
-        rgba(255, 255, 255, 0.05);
-    }
-
-    .contactCopyBtn[data-copy-state="error"] {
-      border-color: rgba(241, 132, 132, 0.7);
-      background:
-        linear-gradient(135deg, rgba(173, 65, 65, 0.2), rgba(255, 255, 255, 0.04)),
-        rgba(255, 255, 255, 0.05);
-    }
-
-    .contactCopyLabel {
-      font-size: 13px;
-      color: #c8dbe9;
-    }
-
-    .contactCopyValue {
-      font-family: Consolas, "SFMono-Regular", Monaco, monospace;
-      font-size: 18px;
-      letter-spacing: 0.06em;
-      color: #ffffff;
-    }
-
-    .contactCopyHint {
-      font-size: 12px;
-      color: #9ec8e6;
-      line-height: 1.4;
-    }
-
-    @keyframes entryFloat {
-      0%,
-      100% {
-        transform: translateY(0);
-      }
-      50% {
-        transform: translateY(-2px);
-      }
-    }
-
-    @keyframes entrySweep {
-      0%,
-      18% {
-        transform: translateX(-180%) rotate(20deg);
-      }
-      58%,
-      100% {
-        transform: translateX(360%) rotate(20deg);
-      }
-    }
-
-    @media (max-width: 640px) {
-      .links a {
-        flex: 1 1 calc(50% - 12px);
-        min-width: 0;
-      }
-
-      .links a:last-child {
-        flex-basis: 100%;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      .links a,
-      .links a::after {
-        animation: none;
-        transition: none;
-      }
-    }
+    @media (max-width: 480px) { .maker { grid-template-columns: 84px minmax(0, 1fr); gap: 16px; } .opening .actions > a { flex: 1 1 100%; text-align: center; } }
   </style>
   <script type="application/ld+json">
     {
@@ -401,92 +83,155 @@
   </script>
   <script>
     const ROOT_PAGE_COPY = {
-      en: {
-        lang: 'en',
-        title: 'Driving Test Center & License Course Simulator Game | by LazyDogLab',
-        description: 'Practice driving test center and license course maps in the browser. Supports sedan, motorcycle, custom map uploads, and Japanese, English, and Chinese pages.',
-        heroTitle: 'Driving Test Center & License Course Simulator Game',
-        heroLead: 'Practice driving test center and license course maps in the browser, with no installation required.',
-        languageLinks: ['Japanese', 'English', '中文'],
-        heroBody: 'Drive 27 real Japanese test center courses in 3D on your phone or PC. Switch between sedan and motorcycle modes, upload your own map, and start practicing immediately.',
-        copyTitle: 'What This Simulator Offers',
-        brandBadge: 'by LazyDogLab',
-        contactEmailLabel: 'Email',
-        contactWechatLabel: 'WeChat',
-        copyWechatHint: 'Click to copy',
-        copiedWechatHint: 'Copied',
-        copyWechatFailed: 'Copy failed',
-        promoTitle: 'We also make an extremely useful browser plugin for translation, replies, and language learning.',
-        promoBody: 'Open Linguabridge',
-        coursesTitle: 'All 27 test center courses',
-        coursesBody: 'See maps and practice tips for each course',
-        labTitle: 'More small projects from LazyDogLab',
-        labBody: 'Visit lazydoglab.com',
-        bullets: [
-          'Practice driving test center and license course style maps directly in the browser without installing an app.',
-          'Switch between sedan and motorcycle modes for different training styles and steering behavior.',
-          'Upload your own top-down map image and build a custom practice course for simulator play.',
-          'Use fullscreen mobile controls or desktop keyboard controls, then open Japanese, English, or Chinese landing pages.',
-          'Design your own course with routes, signs, signals and barriers, then publish it for others to drive and like.'
-        ]
+      "ja": {
+        "lang": "ja",
+        "title": "試験場・免許センター向け運転シミュレーター・ゲーム | by LazyDogLab",
+        "description": "試験場・免許センターのコース練習ができる運転シミュレーター・ゲーム。四輪・バイク対応、地図アップロード対応、日本語・英語・中文ページあり。",
+        "name": "免許コース練習 3Dシミュレーター",
+        "heading": "試験場に行く前に、\nひと走り。",
+        "lead": "全国27か所の試験場・教習所のコースを、航空写真をもとに3Dにしました。ブラウザで開けば、すぐ運転席です。",
+        "start": "乗って出発",
+        "courses": "27か所のコースを見る",
+        "routeNote": "赤ペンが今日のルート。東京・鮫洲試験場",
+        "driveNote": "クランクに入ったところ",
+        "factsTitle": "できること",
+        "facts": [
+          [
+            "コース",
+            "北海道から沖縄まで27か所。S字もクランクも元の場所に"
+          ],
+          [
+            "車種",
+            "四輪とバイク。一本橋は試験と同じ幅30cm"
+          ],
+          [
+            "ルート作り",
+            "当たったコースを指でなぞって描く。信号、坂道、踏切も置ける"
+          ],
+          [
+            "みんなと",
+            "描いたコースを公開。人のコースを走って、直して、いいね"
+          ],
+          [
+            "料金",
+            "無料。登録もダウンロードも時間制限もなし"
+          ],
+          [
+            "機種",
+            "スマホは横向き、PCはキーボードかゲームパッドで"
+          ]
+        ],
+        "moreTitle": "つくっている人",
+        "lab": "LazyDogLab という小さな工房で、個人でつくっています。",
+        "labLink": "ほかの作品を見る",
+        "bridge": "翻訳・返信・語学学習に使えるブラウザ拡張 Linguabridge もあります。",
+        "bridgeLink": "Linguabridge を見る",
+        "contact": "コースの追加や不具合は、お気軽にどうぞ。",
+        "email": "メール",
+        "wechat": "WeChat",
+        "copyHint": "クリックでコピー",
+        "copied": "コピーしました",
+        "failed": "コピーに失敗しました"
       },
-      ja: {
-        lang: 'ja',
-        title: '試験場・免許センター向け運転シミュレーター・ゲーム | by LazyDogLab',
-        description: '試験場・免許センターのコース練習ができる運転シミュレーター・ゲーム。四輪・バイク対応、地図アップロード対応、日本語・英語・中文ページあり。',
-        heroTitle: '試験場・免許センター向け運転シミュレーター・ゲーム',
-        heroLead: '試験場・免許センターのコース練習を、ブラウザですぐ始められる運転シミュレーター・ゲームです。',
-        languageLinks: ['日本語', 'English', '中文'],
-        heroBody: '全国27か所の試験場・免許センターのコースを3Dで運転して、四輪・バイクのコース練習ができます。自分の地図をアップロードしたシミュレーター・ゲーム用途にも対応しています。',
-        copyTitle: 'このシミュレーターでできること',
-        brandBadge: 'by LazyDogLab',
-        contactEmailLabel: 'メール',
-        contactWechatLabel: 'WeChat',
-        copyWechatHint: 'クリックでコピー',
-        copiedWechatHint: 'コピーしました',
-        copyWechatFailed: 'コピーに失敗しました',
-        promoTitle: '超超超超超スーパー使いやすい、翻訳・返信・語学学習用ブラウザ拡張も作っています。',
-        promoBody: 'Linguabridge を見る',
-        coursesTitle: '全国27か所のコース一覧',
-        coursesBody: '試験場ごとのコース図と練習方法を見る',
-        labTitle: 'LazyDogLab のほかのプロジェクトもどうぞ',
-        labBody: 'lazydoglab.com を見る',
-        bullets: [
-          '試験場・免許センターのコース練習を、インストール不要でブラウザからすぐ始められます。',
-          '四輪・バイクを切り替えて、それぞれの練習スタイルや操舵感覚に対応できます。',
-          '上から見たマップ画像をアップロードして、自分だけの練習コースやゲーム感覚の走行コースも作れます。',
-          'スマホ横画面と PC 操作の両方に対応し、日本語・英語・中国語ページもそのまま共有できます。',
-          'ルート・標識・信号機・バリケードを配置して自分のコースを作り、公開して「いいね」をもらえます。'
-        ]
+      "en": {
+        "lang": "en",
+        "title": "Driving Test Center & License Course Simulator Game | by LazyDogLab",
+        "description": "Practice driving test center and license course maps in the browser. Supports sedan, motorcycle, custom map uploads, and Japanese, English, and Chinese pages.",
+        "name": "Japan driving test courses in 3D",
+        "heading": "Drive it here\nbefore the test.",
+        "lead": "27 test centers and driving schools across Japan, rebuilt in 3D from aerial photos. Open it in your browser and you are in the driver's seat.",
+        "start": "Get in and go",
+        "courses": "See all 27 courses",
+        "routeNote": "Today's route, in red pen. Samezu test center, Tokyo",
+        "driveNote": "Turning into the crank",
+        "factsTitle": "What you can do",
+        "facts": [
+          [
+            "Courses",
+            "27, from Hokkaido to Okinawa. S-curves and cranks where they really are"
+          ],
+          [
+            "Vehicles",
+            "Car and motorcycle. The narrow bridge is 30 cm wide, as in the test"
+          ],
+          [
+            "Your route",
+            "Trace the route you were given with a finger. Add signals, slopes, rail crossings"
+          ],
+          [
+            "Together",
+            "Share your course. Drive other people's, improve them, like them"
+          ],
+          [
+            "Price",
+            "Free. No sign-up, no download, no time limit"
+          ],
+          [
+            "Devices",
+            "A phone held sideways, or a computer with keyboard or gamepad"
+          ]
+        ],
+        "moreTitle": "Who makes this",
+        "lab": "One person, at a small workshop called LazyDogLab.",
+        "labLink": "See other projects",
+        "bridge": "There is also Linguabridge, a browser extension for translating, replying and learning languages.",
+        "bridgeLink": "Open Linguabridge",
+        "contact": "Missing a course? Found a bug? Say hello.",
+        "email": "Email",
+        "wechat": "WeChat",
+        "copyHint": "Click to copy",
+        "copied": "Copied",
+        "failed": "Copy failed"
       },
-      zh: {
-        lang: 'zh-CN',
-        title: '试验场 / 免许中心驾驶模拟器 / 游戏 | by LazyDogLab',
-        description: '在浏览器里练习试验场和免许中心路线，支持四轮、摩托、自定义地图上传，以及日语、英语、中文页面。',
-        heroTitle: '试验场 / 免许中心驾驶模拟器 / 游戏',
-        heroLead: '直接在浏览器里开始试验场和免许中心路线练习。',
-        languageLinks: ['日本語', 'English', '中文'],
-        heroBody: '这是一个可以用 3D 驾驶练习日本 27 个驾照考场路线的模拟器 / 游戏。支持手机和 PC，支持四轮与摩托切换，也支持上传自己的地图开始练习。',
-        copyTitle: '这个模拟器能做什么',
-        brandBadge: 'by LazyDogLab',
-        contactEmailLabel: '邮箱',
-        contactWechatLabel: '微信',
-        copyWechatHint: '点击复制',
-        copiedWechatHint: '已复制',
-        copyWechatFailed: '复制失败',
-        promoTitle: '我们还做了超超超超超超级好用的浏览器外语翻译 / 回复 / 学习插件！',
-        promoBody: '打开 Linguabridge',
-        coursesTitle: '全部 27 个考场路线',
-        coursesBody: '查看各考场的俯视图和练习方法',
-        labTitle: '看看 LazyDogLab 的更多小项目',
-        labBody: '访问 lazydoglab.com',
-        bullets: [
-          '不用安装 App，就能直接练习试验场、免许中心风格或自定义路线。',
-          '支持四轮和摩托切换，适合不同练习场景和转向手感。',
-          '支持上传俯视地图图片，自定义自己的练习路线或游戏地图。',
-          '支持手机横屏全屏操作和桌面键盘操作，日语、英语、中文页面也能直接分享。',
-          '自己画路线、摆放路标、信号灯和围挡，发布后其他人可以直接驾驶并点赞。'
-        ]
+      "zh": {
+        "lang": "zh-CN",
+        "title": "试验场 / 免许中心驾驶模拟器 / 游戏 | by LazyDogLab",
+        "description": "在浏览器里练习试验场和免许中心路线，支持四轮、摩托、自定义地图上传，以及日语、英语、中文页面。",
+        "name": "日本驾照考场 3D 模拟练习",
+        "heading": "去考场之前，\n先开一遍。",
+        "lead": "日本 27 个考场和驾校，照着航拍图搬进了 3D。浏览器打开，人就在驾驶座上了。",
+        "start": "上车出发",
+        "courses": "看看 27 个考场",
+        "routeNote": "红笔画的是今天的路线，东京鲛洲考场",
+        "driveNote": "刚拐进曲柄",
+        "factsTitle": "能练什么",
+        "facts": [
+          [
+            "考场",
+            "从北海道到冲绳，27 个。S 弯、曲柄都在原来的位置"
+          ],
+          [
+            "车",
+            "轿车和摩托车。一本桥跟考试一样，30 厘米宽"
+          ],
+          [
+            "画路线",
+            "抽到哪条，手指一划就画出来，还能摆信号灯、坡道、铁路道口"
+          ],
+          [
+            "跟大家",
+            "画好的发出去。别人的也能开，能改，能点赞"
+          ],
+          [
+            "费用",
+            "免费。不用注册，不用下载，不限时间"
+          ],
+          [
+            "设备",
+            "手机横过来，或者电脑接键盘、手柄"
+          ]
+        ],
+        "moreTitle": "谁在做",
+        "lab": "一个人，在一间叫 LazyDogLab 的小作坊里做的。",
+        "labLink": "看看别的作品",
+        "bridge": "还做了个浏览器插件 Linguabridge，翻译、回消息、学外语都能用。",
+        "bridgeLink": "打开 Linguabridge",
+        "contact": "想加考场，或者哪里坏了，直接找我。",
+        "email": "邮箱",
+        "wechat": "微信",
+        "copyHint": "点击复制",
+        "copied": "已复制",
+        "failed": "复制失败"
       }
     };
 
@@ -561,33 +306,17 @@
       setMeta('meta[property="og:description"]', copy.description);
       setMeta('meta[name="twitter:title"]', copy.title);
       setMeta('meta[name="twitter:description"]', copy.description);
-      document.getElementById('rootHeroTitle').textContent = copy.heroTitle;
-      document.getElementById('rootHeroLead').textContent = copy.heroLead;
-      document.getElementById('rootHeroBody').textContent = copy.heroBody;
-      document.getElementById('rootCopyTitle').textContent = copy.copyTitle;
-      document.getElementById('rootBrandBadge').textContent = copy.brandBadge;
-      document.getElementById('rootContactEmailLabel').textContent = copy.contactEmailLabel;
-      document.getElementById('rootContactWechatLabel').textContent = copy.contactWechatLabel;
-      document.getElementById('rootWechatCopyHint').textContent = copy.copyWechatHint;
-      document.getElementById('rootPromoTitle').textContent = copy.promoTitle;
-      document.getElementById('rootPromoBody').textContent = copy.promoBody;
-      document.getElementById('rootCoursesTitle').textContent = copy.coursesTitle;
-      document.getElementById('rootCoursesBody').textContent = copy.coursesBody;
+      // Everything with a data-text holds the copy of that name; line breaks are kept.
+      document.querySelectorAll('[data-text]').forEach((node) => {
+        node.replaceChildren(...copy[node.dataset.text].split('\n').flatMap((line, i) => (i ? [document.createElement('br'), line] : [line])));
+      });
+      document.querySelectorAll('[data-fact]').forEach((row, i) => {
+        [row.firstElementChild.textContent, row.lastElementChild.textContent] = copy.facts[i];
+      });
+      document.getElementById('rootStart').href = `./${locale}/index.html`;
       document.getElementById('rootCoursesLink').href = `./${locale}/courses/`;
-      document.getElementById('rootLabTitle').textContent = copy.labTitle;
-      document.getElementById('rootLabBody').textContent = copy.labBody;
 
-      const languageLinks = document.querySelectorAll('[data-root-link]');
-      languageLinks.forEach((link, index) => {
-        link.textContent = copy.languageLinks[index];
-      });
-
-      const bulletEls = document.querySelectorAll('[data-root-bullet]');
-      bulletEls.forEach((bullet, index) => {
-        bullet.textContent = copy.bullets[index];
-      });
-
-      const promoLink = document.querySelector('.promoLink[href*="linguabridge"]');
+      const promoLink = document.querySelector('a[href*="linguabridge"]');
       promoLink?.addEventListener('click', () => {
         trackRootAnalyticsEvent('linguabridge_click', {
           link_url: promoLink.href,
@@ -621,68 +350,65 @@
 
         const copied = await copyTextToClipboard(WECHAT_ID);
         wechatCopyBtn.dataset.copyState = copied ? 'success' : 'error';
-        wechatCopyHintEl.textContent = copied ? copy.copiedWechatHint : copy.copyWechatFailed;
+        wechatCopyHintEl.textContent = copied ? copy.copied : copy.failed;
 
         copyHintResetTimer = window.setTimeout(() => {
           wechatCopyBtn.dataset.copyState = 'idle';
-          wechatCopyHintEl.textContent = copy.copyWechatHint;
+          wechatCopyHintEl.textContent = copy.copyHint;
         }, 1800);
       });
     });
   </script>
 </head>
 <body>
+  <header class="siteHeader">
+    <span class="siteBrand" data-text="name">免許コース練習 3Dシミュレーター</span>
+    <nav><a href="./ja/index.html" hreflang="ja" lang="ja">日本語</a><a href="./en/index.html" hreflang="en" lang="en">English</a><a href="./zh/index.html" hreflang="zh-CN" lang="zh-CN">中文</a></nav>
+  </header>
   <main>
-    <section class="heroCard">
-      <a class="brandBadge" href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_badge"><span id="rootBrandBadge">by LazyDogLab</span></a>
-      <h1 id="rootHeroTitle">試験場・免許センター向け運転シミュレーター・ゲーム</h1>
-      <p class="heroLead" id="rootHeroLead">試験場・免許センターのコース練習を、ブラウザですぐ始められる運転シミュレーター・ゲームです。</p>
-      <div class="links">
-        <a href="./ja/index.html" data-root-link>日本語</a>
-        <a href="./en/index.html" data-root-link>English</a>
-        <a href="./zh/index.html" data-root-link>中文</a>
+    <section class="opening">
+      <div>
+        <h1 data-text="heading">試験場に行く前に、<br />ひと走り。</h1>
+        <p class="lead" data-text="lead">全国27か所の試験場・教習所のコースを、航空写真をもとに3Dにしました。ブラウザで開けば、すぐ運転席です。</p>
+        <p class="actions"><a class="cta" id="rootStart" href="./ja/index.html" data-text="start">乗って出発</a><a class="ghost" id="rootCoursesLink" href="./ja/courses/" data-text="courses">27か所のコースを見る</a></p>
       </div>
-      <p id="rootHeroBody">全国27か所の試験場・免許センターのコースを3Dで運転して、四輪・バイクのコース練習ができます。自分の地図をアップロードしたシミュレーター・ゲーム用途にも対応しています。</p>
+      <div class="prints">
+        <figure class="print">
+          <div>
+            <img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E9%83%BD%E9%AE%AB%E6%B4%B2%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" fetchpriority="high" />
+            <svg viewBox="-119 -67.8 238 135.6" aria-hidden="true"><path class="pen" pathLength="1" d="M-52 -43.8Q-42 -43.4 -37.8 -42.8Q-33.5 -42.2 -30.4 -40.8Q-27.4 -39.4 -26.5 -37.2Q-25.6 -35 -25.4 -32.2Q-25.2 -29.5 -24.3 -27.8Q-23.4 -26 -21.2 -25.4Q-19 -24.8 -16.7 -24.7Q-14.4 -24.6 -12.9 -23.5Q-11.4 -22.4 -10.9 -20.2Q-10.4 -18 -10.2 -15.5Q-10 -13 -8.0 -11.1Q-6 -9.2 -2.0 -8.8Q2 -8.4 4.8 -6.7Q7.5 -5 8.2 -2.0Q9 1 9.0 6.5Q9 12 8.8 17.0Q8.6 22 6.3 25.5Q4 29 -1.0 29.7Q-6 30.4 -15.5 30.4Q-25 30.4 -37.5 30.4L-50 30.4"/><path class="penMark" d="M-50-48.5c-6-.8-8.6 2-8 5.200.6 3.600 4 5.200 7.500 4.800 4-.4 6.400-2.600 5.900-5.900-.4-3-3-4.700-6.900-4.500M-45 26.500l-5 3.900 5.200 4.200"/></svg>
+          </div>
+          <figcaption data-text="routeNote">赤ペンが今日のルート。東京・鮫洲試験場</figcaption>
+        </figure>
+        <figure class="print is-drive">
+          <img src="./assets/entry-drive.webp" alt="" width="880" height="660" />
+          <figcaption data-text="driveNote">クランクに入ったところ</figcaption>
+        </figure>
+      </div>
     </section>
 
-    <section class="copyCard">
-      <h2 id="rootCopyTitle">このシミュレーターでできること</h2>
-      <ul class="highlights">
-        <li data-root-bullet>試験場・免許センターのコース練習を、インストール不要でブラウザからすぐ始められます。</li>
-        <li data-root-bullet>四輪・バイクを切り替えて、それぞれの練習スタイルや操舵感覚に対応できます。</li>
-        <li data-root-bullet>上から見たマップ画像をアップロードして、自分だけの練習コースやゲーム感覚の走行コースも作れます。</li>
-        <li data-root-bullet>スマホ横画面と PC 操作の両方に対応し、日本語・英語・中国語ページもそのまま共有できます。</li>
-        <li data-root-bullet>ルート・標識・信号機・バリケードを配置して自分のコースを作り、公開して「いいね」をもらえます。</li>
-      </ul>
-      <a class="promoLink" id="rootCoursesLink" href="./ja/courses/">
-        <div>
-          <strong id="rootCoursesTitle">全国27か所のコース一覧</strong>
-          <span id="rootCoursesBody">試験場ごとのコース図と練習方法を見る</span>
-        </div>
-      </a>
-      <a class="promoLink" href="https://linguabridge.lazydoglab.com/" target="_blank" rel="noopener noreferrer">
-        <div>
-          <strong id="rootPromoTitle">We also make an extremely useful browser plugin for translation, replies, and language learning.</strong>
-          <span id="rootPromoBody">Open Linguabridge</span>
-        </div>
-      </a>
-      <a class="promoLink" href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_card">
-        <div>
-          <strong id="rootLabTitle">LazyDogLab のほかのプロジェクトもどうぞ</strong>
-          <span id="rootLabBody">lazydoglab.com を見る</span>
-        </div>
-      </a>
+    <section>
+      <h2 data-text="factsTitle">できること</h2>
+      <dl class="facts">
+        <div data-fact><dt>コース</dt><dd>北海道から沖縄まで27か所。S字もクランクも元の場所に</dd></div>
+        <div data-fact><dt>車種</dt><dd>四輪とバイク。一本橋は試験と同じ幅30cm</dd></div>
+        <div data-fact><dt>ルート作り</dt><dd>当たったコースを指でなぞって描く。信号、坂道、踏切も置ける</dd></div>
+        <div data-fact><dt>みんなと</dt><dd>描いたコースを公開。人のコースを走って、直して、いいね</dd></div>
+        <div data-fact><dt>料金</dt><dd>無料。登録もダウンロードも時間制限もなし</dd></div>
+        <div data-fact><dt>機種</dt><dd>スマホは横向き、PCはキーボードかゲームパッドで</dd></div>
+      </dl>
     </section>
 
-    <section class="copyCard brandFooter">
-      <a href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_logo"><img src="./assets/logos/lazydoglablogo.png" alt="LazyDogLab" /></a>
-      <div class="contactStack">
-        <p class="contactLine"><span id="rootContactEmailLabel">Email</span>: <a href="mailto:jiu.yun@foxmail.com">jiu.yun@foxmail.com</a></p>
-        <button id="rootWechatCopyBtn" class="contactCopyBtn" type="button" data-copy-state="idle">
-          <span class="contactCopyLabel" id="rootContactWechatLabel">WeChat</span>
-          <strong class="contactCopyValue">JIUYUNJIUYUN</strong>
-          <span class="contactCopyHint" id="rootWechatCopyHint" aria-live="polite">Click to copy</span>
-        </button>
+    <section>
+      <h2 data-text="moreTitle">つくっている人</h2>
+      <div class="maker">
+        <a href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_logo"><img src="./assets/logos/lazydoglablogo.png" alt="LazyDogLab" /></a>
+        <div>
+          <p><span data-text="lab">LazyDogLab という小さな工房で、個人でつくっています。</span> <a href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_card" data-text="labLink">ほかの作品を見る</a></p>
+          <p><span data-text="bridge">翻訳・返信・語学学習に使えるブラウザ拡張 Linguabridge もあります。</span> <a href="https://linguabridge.lazydoglab.com/" target="_blank" rel="noopener noreferrer" data-text="bridgeLink">Linguabridge を見る</a></p>
+          <p data-text="contact">コースの追加や不具合は、お気軽にどうぞ。</p>
+          <p><span data-text="email">メール</span>: <a href="mailto:jiu.yun@foxmail.com">jiu.yun@foxmail.com</a><br /><span data-text="wechat">WeChat</span>: <button id="rootWechatCopyBtn" class="copyId" type="button" data-copy-state="idle">JIUYUNJIUYUN</button> <span id="rootWechatCopyHint" data-text="copyHint" aria-live="polite">クリックでコピー</span></p>
+        </div>
       </div>
     </section>
   </main>

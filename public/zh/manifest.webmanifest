@@ -8,8 +8,8 @@
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone", "minimal-ui"],
   "orientation": "landscape",
-  "background_color": "#091118",
-  "theme_color": "#091118",
+  "background_color": "#fcfdf9",
+  "theme_color": "#fcfdf9",
   "description": "驾驶考试中心 3D 模拟驾驶网页版。",
   "prefer_related_applications": false,
   "icons": [

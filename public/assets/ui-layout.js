@@ -1,17 +1,17 @@
 // Shared layout for all three entry points. Existing controls retain their IDs/events.
 export function setupDrivingLayout() {
   const copy = {
-    zh: { setup: '驾驶准备', start: '开始驾驶', picture: '画面', tuning: '手感与声音', phone: '手机操作与震动', map: '自定义地图与起点', help: '操作指南', about: '关于与常见问题', data: '坐标与导出', reset: '重置', hint: '点击小地图可展开，拖动和滚轮可调整视野。',
+    zh: { setup: '今天练哪儿？', start: '上车出发', more: '设置和说明', picture: '画质', tuning: '手感与声音', phone: '手机操作与震动', map: '自定义地图与起点', help: '操作指南', about: '关于与常见问题', data: '坐标与导出', reset: '重置', hint: '点击小地图可展开，拖动和滚轮可调整视野。',
       keyboard: '键盘', gamepad: '手柄', touch: '触屏',
       keys: [[['W', 'A', 'S', 'D'], '驾驶（方向键也可以）'], [['空格'], '刹车'], [['Q', 'E'], '左 / 右转向灯'], [['V'], '切换视角'], [['O'], '重置车辆']],
       pad: [[['左摇杆'], '转向'], [['RT', 'LT'], '油门 / 刹车'], [['A'], '倒车'], [['LB', 'RB'], '左 / 右转向灯'], [['Y'], '切换视角'], [['Start'], '重置车辆']],
       taps: [[['左下滑动区'], '左右滑动转向'], [['右下按钮'], '油门、刹车、后退'], [['右侧拨杆'], '上拨左灯，下拨右灯'], [['拖动画面'], '环顾四周'], [['左上图标'], '菜单、切换视角、重置']] },
-    en: { setup: 'Ready to drive', start: 'Start driving', picture: 'Picture', tuning: 'Handling & sound', phone: 'Phone controls & vibration', map: 'Custom map & start point', help: 'How to drive', about: 'About & FAQ', data: 'Coordinates & export', reset: 'Reset', hint: 'Click the mini map to expand. Drag and scroll to explore.',
+    en: { setup: 'Where to today?', start: 'Get in and go', more: 'Settings & help', picture: 'Picture', tuning: 'Handling & sound', phone: 'Phone controls & vibration', map: 'Custom map & start point', help: 'How to drive', about: 'About & FAQ', data: 'Coordinates & export', reset: 'Reset', hint: 'Click the mini map to expand. Drag and scroll to explore.',
       keyboard: 'Keyboard', gamepad: 'Gamepad', touch: 'Touch',
       keys: [[['W', 'A', 'S', 'D'], 'Drive (arrow keys work too)'], [['Space'], 'Brake'], [['Q', 'E'], 'Left / right signal'], [['V'], 'Change view'], [['O'], 'Reset vehicle']],
       pad: [[['Left stick'], 'Steer'], [['RT', 'LT'], 'Throttle / brake'], [['A'], 'Reverse'], [['LB', 'RB'], 'Left / right signal'], [['Y'], 'Change view'], [['Start'], 'Reset vehicle']],
       taps: [[['Pad, lower left'], 'Swipe to steer'], [['Buttons, lower right'], 'Throttle, brake, reverse'], [['Lever, right'], 'Up for left signal, down for right'], [['Drag the picture'], 'Look around'], [['Icons, top left'], 'Menu, change view, reset']] },
-    ja: { setup: 'ドライブの準備', start: '運転を始める', picture: '画面', tuning: '操作感とサウンド', phone: 'スマホ操作と振動', map: 'マップの追加・開始位置', help: '操作ガイド', about: '概要・よくある質問', data: '座標と書き出し', reset: 'リセット', hint: 'ミニマップをクリックで拡大。ドラッグとホイールで表示を調整できます。',
+    ja: { setup: '今日はどこを走る？', start: '乗って出発', more: '設定・使い方', picture: '画質', tuning: '操作感とサウンド', phone: 'スマホ操作と振動', map: 'マップの追加・開始位置', help: '操作ガイド', about: '概要・よくある質問', data: '座標と書き出し', reset: 'リセット', hint: 'ミニマップをクリックで拡大。ドラッグとホイールで表示を調整できます。',
       keyboard: 'キーボード', gamepad: 'ゲームパッド', touch: 'タッチ',
       keys: [[['W', 'A', 'S', 'D'], '運転（矢印キーも可）'], [['Space'], 'ブレーキ'], [['Q', 'E'], '左 / 右ウインカー'], [['V'], '視点切替'], [['O'], '車両をリセット']],
       pad: [[['左スティック'], 'ハンドル'], [['RT', 'LT'], 'アクセル / ブレーキ'], [['A'], '後退'], [['LB', 'RB'], '左 / 右ウインカー'], [['Y'], '視点切替'], [['Start'], '車両をリセット']],
@@ -68,7 +68,7 @@ export function setupDrivingLayout() {
   scale.append(width);
 
   const viewButton = byId('viewBtn');
-  const primary = make('div', 'setupMain'); primary.append(field('vehicleType'), field('mapPreset'));
+  const primary = make('div', 'setupMain'); primary.append(field('mapPreset'), field('vehicleType'), field('timeOfDay'));
   const courseEntry = make('div', ''); courseEntry.id = 'courseEntry';
   const help = isTouch
     ? [...guide(copy.touch, copy.taps), ...guide(copy.gamepad, copy.pad)]
@@ -81,7 +81,7 @@ export function setupDrivingLayout() {
   courseTitle.replaceWith(courseFold);
   courseFold.append(courseFold.nextElementSibling, courseList);
   const folds = [
-    fold(copy.picture, [field('timeOfDay'), field('renderQuality')]),
+    fold(copy.picture, [field('renderQuality')]),
     fold(copy.tuning, [field('maxSpeed'), field('steeringSensitivity'), field('autoCenterSteering'), field('masterVolume'), panel.querySelector('.curveCard')]),
     fold(copy.phone, [field('mobileLinearThrottle'), field('mobileLinearThrottleInvert'), field('hapticEnabled'), byId('hapticHelp'), byId('hapticTest')]),
     fold(copy.map, [row(byId('mapInput').closest('label'), byId('setSpawnBtn')), scale]),
@@ -91,7 +91,10 @@ export function setupDrivingLayout() {
   ];
   folds[2].hidden = !isTouch;
   section.replaceChildren(primary);
-  section.after(courseEntry, ...folds);
+  // Everything that is not needed to set off sits behind one line.
+  const more = make('details', 'moreFold');
+  more.append(make('summary', '', copy.more), ...folds);
+  section.after(courseEntry, more);
   // Everything scrolls except the start bar, so "Start driving" stays reachable
   // on short phone screens no matter how far the settings folds are opened.
   const scroll = make('div', 'panelScroll');

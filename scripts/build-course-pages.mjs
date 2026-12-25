@@ -212,7 +212,7 @@ function layout(lang, slug, { title, description, image, breadcrumb, structured,
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#091118" />
+  <meta name="theme-color" content="#fcfdf9" />
   <title>${escape(title)}</title>
   <meta name="description" content="${escape(description)}" />
   <meta name="robots" content="index,follow,max-image-preview:large" />
@@ -226,6 +226,7 @@ ${alternates(slug).map(([code, href]) => `  <link rel="alternate" hreflang="${co
   <meta property="og:image" content="${SITE}${image}" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png" />
+  <link rel="stylesheet" href="/assets/theme.css" />
   <link rel="stylesheet" href="/assets/pages.css" />
   <script type="application/ld+json">${json({ '@context': 'https://schema.org', '@graph': graph })}</script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-03R8H6QX5F"></script>
