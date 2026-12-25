@@ -1,5 +1,9 @@
 // CB400 Super Four: candy red / silver tank panels, black chassis, polished 4-into-1.
 // Modelled from the user's reference photo. +Z forward, dimensions in metres.
+import { createLampGlow } from './lamp-glow.js';
+import { buildRider } from './rider.js';
+import { softBox, turned } from './soft-shapes.js';
+
 export function buildCB400(THREE, car, chrome, Reflector) {
   const mirrorSurfaces=[];
   const material = (color, roughness = 0.5, metalness = 0.1) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -14,8 +18,15 @@ export function buildCB400(THREE, car, chrome, Reflector) {
     const m = named(new THREE.Mesh(geometry, mat), label); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
   }
   const box = (p, n, w, h, d, m, x, y, z) => mesh(p, n, new THREE.BoxGeometry(w, h, d), m, x, y, z);
+  const pad = (p, n, w, h, d, m, x, y, z, power = .5, segments = [16, 12]) => mesh(p, n, softBox(THREE, w, h, d, power, segments), m, x, y, z);
+  // Runs a spline through hand-placed sections, so panels curve instead of showing facets.
+  function densify(sections, count = 26) {
+    const path = axis => new THREE.CatmullRomCurve3(sections.map(s => new THREE.Vector3(s[0], s[axis], 0)), false, 'centripetal');
+    const curves = [1, 2, 3].map(path);
+    return Array.from({ length: count + 1 }, (_, i) => [curves[0].getPoint(i / count).x, ...curves.map(c => c.getPoint(i / count).y)]);
+  }
   function tube(parent, label, points, radius, mat) {
-    return mesh(parent, label, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 40, radius, 8, false), mat);
+    return mesh(parent, label, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), Math.min(144, Math.max(12, points.length * 6)), radius, radius < .01 ? 6 : 10, false), mat);
   }
   function rod(parent, label, a, b, radius, mat) {
     const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), delta = end.clone().sub(start);
@@ -27,7 +38,7 @@ export function buildCB400(THREE, car, chrome, Reflector) {
   }
   // Smooth longitudinal sections keep the tank and stepped saddle narrow across X.
   function shell(parent, label, sections, mat) {
-    const positions = [], indices = [], segments = 40;
+    const positions = [], indices = [], segments = 28;
     for (const [z, w, low, high] of sections) for (let i = 0; i < segments; i++) {
       const a = i / segments * Math.PI * 2;
       positions.push(Math.cos(a) * w, (high + low) / 2 + Math.sin(a) * (high - low) / 2, z);
@@ -42,9 +53,10 @@ export function buildCB400(THREE, car, chrome, Reflector) {
   }
   const motorcycleRoot = group(car, 'motorcycleRoot'); motorcycleRoot.userData.previewPathAlias = 'cb400';
   const bikeCockpitRoot = group(car, 'bikeCockpitRoot'); bikeCockpitRoot.userData.previewPathAlias = 'cb400Cockpit';
-  const tank = shell(motorcycleRoot, 'candyRedTank', [[-.28,.065,.77,.86],[-.16,.135,.76,.93],[0,.205,.77,1.02],[.19,.218,.8,1.064],[.34,.184,.83,1.052],[.46,.09,.84,.98],[.49,.025,.87,.93]], red);
+  const tankSections = densify([[-.28,.065,.77,.86],[-.16,.135,.76,.93],[0,.205,.77,1.02],[.19,.218,.8,1.064],[.34,.184,.83,1.052],[.46,.09,.84,.98],[.49,.025,.87,.93]]);
+  const tank = shell(motorcycleRoot, 'candyRedTank', tankSections, red);
   // Surface-following paint livery, sampled from the same tank section surface.
-  const tankSections = [[-.28,.065,.77,.86],[-.16,.135,.76,.93],[0,.205,.77,1.02],[.19,.218,.8,1.064],[.34,.184,.83,1.052],[.46,.09,.84,.98],[.49,.025,.87,.93]];
+  const doubleSided = new Map([silver, black, red].map(m => { const both = m.clone(); both.side = THREE.DoubleSide; return [m, both]; }));
   function tankPoint(z, angle, side, offset) {
     let i = 0; while (i < tankSections.length - 2 && tankSections[i + 1][0] < z) i++;
     const a = tankSections[i], b = tankSections[i + 1], t = (z - a[0]) / (b[0] - a[0]);
@@ -54,17 +66,20 @@ export function buildCB400(THREE, car, chrome, Reflector) {
   for (const side of [-1,1]) {
     for (const [label, inset, offset, mat] of [['whitePinstripe',0,.004,silver],['blackSweep',.025,.005,black],['silverPanel',.064,.006,silver]]) {
       const positions=[],indices=[];
-      const samples=[[-.215,-.65,.06],[-.15,-.82,.34],[0,-.75,.65],[.18,-.5,.77],[.29,-.24,.65],[.38,.05,.22]];
+      const samples=densify([[-.215,-.65,.06,0],[-.15,-.82,.34,0],[0,-.75,.65,0],[.18,-.5,.77,0],[.29,-.24,.65,0],[.38,.05,.22,0]],20);
       for(const [z,bottom,top] of samples)for(let j=0;j<=12;j++)positions.push(...tankPoint(z,THREE.MathUtils.lerp(bottom+inset,top-inset,j/12),side,offset));
       for(let i=0;i<samples.length-1;i++)for(let j=0;j<12;j++){const a=i*13+j,b=a+13;indices.push(a,b,a+1,a+1,b,b+1);}
       const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
-      const paint=mat.clone();paint.side=THREE.DoubleSide;mesh(motorcycleRoot,`${label}${side}`,geo,paint);
+      mesh(motorcycleRoot,`${label}${side}`,geo,doubleSided.get(mat));
     }
   }
   const fuelCap=mesh(motorcycleRoot,'fuelCap',new THREE.CylinderGeometry(.043,.043,.009,32),silver,0,1.068,.18);
   mesh(fuelCap,'lock',new THREE.BoxGeometry(.018,.004,.008),black,0,.007,0);
-  shell(motorcycleRoot,'steppedSaddle',[[-.96,.085,.88,.94],[-.85,.145,.855,.966],[-.63,.153,.82,.95],[-.45,.125,.775,.867],[-.27,.108,.775,.837],[-.19,.07,.8,.837]],seatMat);
-  shell(motorcycleRoot,'redTailCowl',[[-1.02,.035,.86,.91],[-.93,.11,.815,.88],[-.73,.151,.76,.849],[-.5,.125,.73,.81],[-.31,.08,.725,.77]],red);
+  shell(motorcycleRoot,'steppedSaddle',densify([[-.96,.085,.88,.94],[-.85,.145,.855,.966],[-.63,.153,.82,.95],[-.45,.125,.775,.867],[-.27,.108,.775,.837],[-.19,.07,.8,.837]]),seatMat);
+  // Welt seams, passenger strap and the lock on the left-hand side.
+  for(const side of [-1,1])tube(motorcycleRoot,`seatSeam${side}`,[[side*.108,.845,-.27],[side*.126,.852,-.45],[side*.152,.916,-.63],[side*.143,.94,-.85],[side*.09,.932,-.95]],.0035,black);
+  tube(motorcycleRoot,'seatStrap',[[-.152,.88,-.6],[-.12,.935,-.6],[0,.952,-.6],[.12,.935,-.6],[.152,.88,-.6]],.009,black);
+  shell(motorcycleRoot,'redTailCowl',densify([[-1.02,.035,.86,.91],[-.93,.11,.815,.88],[-.73,.151,.76,.849],[-.5,.125,.73,.81],[-.31,.08,.725,.77]]),red);
   for(const side of [-1,1]) {
     tube(motorcycleRoot,`tailSilverStripe${side}`,[[side*.11,.85,-.94],[side*.153,.82,-.76],[side*.13,.78,-.52],[side*.09,.75,-.35]],.012,silver);
     tube(motorcycleRoot,`grabRail${side}`,[[side*.14,.87,-.65],[side*.18,.92,-.86],[side*.12,.94,-1.0]],.014,alloy);
@@ -81,41 +96,69 @@ export function buildCB400(THREE, car, chrome, Reflector) {
     rod(motorcycleRoot,`footpeg${side}`,[side*.15,.44,-.23],[side*.29,.44,-.23],.017,black);
     box(motorcycleRoot,`heelPlate${side}`,.016,.11,.19,silver,side*.19,.45,-.32);
   }
-  ellipsoid(motorcycleRoot,'crankcase',.225,.17,.24,engineMat,0,.48,0);
+  pad(motorcycleRoot,'crankcase',.4,.27,.46,engineMat,0,.44,-.01,.42,[24,14]);
+  pad(motorcycleRoot,'gearbox',.33,.2,.26,engineMat,0,.5,-.2,.4);
+  pad(motorcycleRoot,'sump',.24,.13,.28,alloy,0,.32,.04,.45);
   for(const side of [-1,1]) {
-    const cover=mesh(motorcycleRoot,`engineCover${side}`,new THREE.CylinderGeometry(.124,.124,.045,40),engineMat,side*.228,.46,-.05);cover.rotation.z=Math.PI/2;
-    for(let i=0;i<9;i++){const a=i/9*Math.PI*2;mesh(motorcycleRoot,`caseBolt${side}:${i}`,new THREE.SphereGeometry(.008,8,6),silver,side*.254,.46+Math.sin(a)*.107,-.05+Math.cos(a)*.107);}
-    const small=mesh(motorcycleRoot,`clutchCover${side}`,new THREE.CylinderGeometry(.073,.073,.026,32),alloy,side*.236,.43,.135);small.rotation.z=Math.PI/2;
+    // Generator and clutch covers: stepped, with a polished centre and a ring of bolts.
+    const cover=mesh(motorcycleRoot,`engineCover${side}`,turned(THREE,[[0,.046],[.062,.046],[.07,.041],[.076,.034],[.112,.03],[.124,.02],[.127,0]],40),engineMat,side*.2,.45,-.05);if(side<0)cover.rotation.y=Math.PI;
+    const badge=mesh(motorcycleRoot,`coverInset${side}`,turned(THREE,[[0,.004],[.05,.004],[.056,0]],32),alloy,side*.245,.45,-.05);if(side<0)badge.rotation.y=Math.PI;
+    for(let i=0;i<8;i++){const a=i/8*Math.PI*2;mesh(motorcycleRoot,`caseBolt${side}:${i}`,new THREE.CylinderGeometry(.0065,.0065,.01,6).rotateZ(Math.PI/2),silver,side*.231,.45+Math.sin(a)*.102,-.05+Math.cos(a)*.102);}
+    const small=mesh(motorcycleRoot,`pointsCover${side}`,turned(THREE,[[0,.026],[.05,.026],[.062,.018],[.066,0]],28),alloy,side*.2,.4,.13);if(side<0)small.rotation.y=Math.PI;
+    rod(motorcycleRoot,`frameEnd${side}`,[side*.2,.83,.12],[side*.24,.83,.12],.018,chrome);
   }
   for(let i=0;i<4;i++) {
     const x=(i-1.5)*.095;
-    box(motorcycleRoot,`cylinder${i}`,.084,.21,.18,engineMat,x,.65,.115);
-    for(let j=0;j<7;j++)box(motorcycleRoot,`coolingFin${i}:${j}`,.091,.008,.19,alloy,x,.58+j*.024,.12);
+    pad(motorcycleRoot,`cylinder${i}`,.09,.23,.19,engineMat,x,.655,.115,.3,[12,8]);
+    for(let j=0;j<8;j++)pad(motorcycleRoot,`coolingFin${i}:${j}`,.097,.007,.215,alloy,x,.572+j*.022,.118,.25,[12,4]);
+    // Exhaust flange, carburettor with its trumpet, and the plug lead.
+    mesh(motorcycleRoot,`exhaustFlange${i}`,new THREE.CylinderGeometry(.029,.029,.014,18),silver,x,.7,.235).rotation.x=1.0;
+    const carb=mesh(motorcycleRoot,`carburettor${i}`,new THREE.CylinderGeometry(.027,.031,.11,16),alloy,x,.7,-.05);carb.rotation.x=Math.PI/2-.12;
+    box(motorcycleRoot,`floatBowl${i}`,.045,.05,.045,alloy,x,.655,-.055);
+    tube(motorcycleRoot,`plugLead${i}`,[[x,.815,.175],[x,.85,.17],[x*.5,.86,.05],[0,.845,-.04]],.0045,black);
     tube(motorcycleRoot,`header${i}`,[[x,.715,.22],[x,.64,.33],[x,.4,.34],[x,.235,.2],[x*.65,.225,-.13],[-.16,.26,-.37]],.022,polished);
   }
-  box(motorcycleRoot,'camCover',.43,.065,.235,engineMat,0,.802,.12);
+  pad(motorcycleRoot,'camCover',.43,.085,.24,black,0,.8,.12,.3,[24,10]);
+  for(const x of [-.14,-.047,.047,.14])mesh(motorcycleRoot,'camBolt',new THREE.CylinderGeometry(.008,.008,.008,6),silver,x,.844,.12);
+  box(motorcycleRoot,'airbox',.3,.17,.17,black,0,.72,-.2);
+  box(motorcycleRoot,'battery',.2,.16,.13,black,0,.68,-.38);
   box(motorcycleRoot,'radiator',.32,.20,.055,black,0,.70,.335);
-  for(let i=0;i<12;i++)box(motorcycleRoot,`radiatorFin${i}`,.295,.003,.014,alloy,0,.613+i*.015,.366);
+  tube(motorcycleRoot,'radiatorHose',[[.13,.63,.33],[.19,.55,.28],[.2,.47,.16]],.014,black);
+  for(let i=0;i<10;i++)box(motorcycleRoot,`radiatorFin${i}`,.295,.003,.014,alloy,0,.613+i*.015,.366);
   tube(motorcycleRoot,'collector',[[-.16,.26,-.37],[-.24,.3,-.48],[-.26,.39,-.62]],.041,polished);
-  rod(motorcycleRoot,'chromeSilencer',[-.265,.37,-.49],[-.265,.56,-.98],.063,polished);
-  rod(motorcycleRoot,'exhaustOutlet',[-.265,.56,-.98],[-.265,.57,-1.01],.045,black);
+  // Megaphone silencer: fine at the joint, full in the middle, stepped at the tip.
+  const silencer=mesh(motorcycleRoot,'chromeSilencer',turned(THREE,[[.03,-.3],[.043,-.27],[.056,-.2],[.063,-.1],[.066,.05],[.064,.18],[.056,.24],[.05,.252],[.05,.262],[.036,.262],[.034,.2]],36),polished,-.265,.465,-.735);
+  silencer.quaternion.setFromUnitVectors(new THREE.Vector3(1,0,0),new THREE.Vector3(0,.19,-.49).normalize());
   for(const z of [-.57,-.87]){const band=mesh(motorcycleRoot,`mufflerBand${z}`,new THREE.TorusGeometry(.064,.005,8,32),alloy,-.265,.37+(-z-.49)*.388,z);band.rotation.x=.37;}
-  function wheel(parent,label,width) {
-    const g=group(parent,label);
-    const tire=mesh(g,'tire',new THREE.TorusGeometry(.262,.053,16,64),rubber);tire.rotation.y=Math.PI/2;tire.scale.z=width/.106;
-    const rim=mesh(g,'rim',new THREE.TorusGeometry(.218,.014,10,48),black);rim.rotation.y=Math.PI/2;
-    const hub=mesh(g,'hub',new THREE.CylinderGeometry(.048,.048,width+.018,24),alloy);hub.rotation.z=Math.PI/2;
-    for(const side of [-1,1]) {
-      for(let i=0;i<6;i++){const a=i/6*Math.PI*2;rod(g,`spoke${side}:${i}`,[side*.026,Math.sin(a)*.047,Math.cos(a)*.047],[side*.044,Math.sin(a+.13)*.211,Math.cos(a+.13)*.211],.014,black);}
-      const disc=mesh(g,`brakeDisc${side}`,new THREE.RingGeometry(.093,.146,48),silver,side*(width/2+.014));disc.rotation.y=side*Math.PI/2;
-      for(let i=0;i<24;i++){const a=i/24*Math.PI*2;const hole=mesh(g,`discDrill${side}:${i}`,new THREE.CircleGeometry(.0045,6),black,side*(width/2+.015),Math.sin(a)*.128,Math.cos(a)*.128);hole.rotation.y=side*Math.PI/2;}
+  // Six tapered spokes cast in one piece with the rim, shared by both wheels.
+  function spokeGeometry(width) {
+    const position=[],index=[],stations=[[.035,.02,.026],[.07,.015,.024],[.13,.0105,.019],[.18,.012,.022],[.212,.02,.03]];
+    for(let k=0;k<6;k++){const first=position.length/3;
+      stations.forEach(([radius,half,depth],i)=>{const a=k/6*Math.PI*2+.11*(i/(stations.length-1));
+        for(const [o,x] of [[-half,-depth*.6],[-half*.6,-depth],[half*.6,-depth],[half,-depth*.6],[half,depth*.6],[half*.6,depth],[-half*.6,depth],[-half,depth*.6]])position.push(x*width/.12,Math.cos(a)*radius-Math.sin(a)*o,Math.sin(a)*radius+Math.cos(a)*o);});
+      for(let i=0;i<stations.length-1;i++)for(let j=0;j<8;j++){const a=first+i*8+j,b=first+i*8+(j+1)%8;index.push(a,b+8,b,a,a+8,b+8);}}
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));geometry.setIndex(index);
+    const flat=geometry.toNonIndexed();flat.computeVertexNormals();return flat;
+  }
+  function wheel(parent,label,width,discSides) {
+    const g=group(parent,label),w=width/2;
+    // Round motorcycle tread with a centre groove, sidewall and bead.
+    const tire=mesh(g,'tire',turned(THREE,[[.214,-w*.62],[.232,-w*.86],[.262,-w],[.284,-w*.93],[.3,-w*.66],[.3105,-w*.32],[.3145,-w*.09],[.3095,-w*.05],[.3095,w*.05],[.3145,w*.09],[.3105,w*.32],[.3,w*.66],[.284,w*.93],[.262,w],[.232,w*.86],[.214,w*.62]],56),rubber);
+    const rim=mesh(g,'rim',turned(THREE,[[.226,-w*.66],[.222,-w*.72],[.212,-w*.62],[.204,-w*.35],[.202,0],[.204,w*.35],[.212,w*.62],[.222,w*.72],[.226,w*.66]],48),blackBoth);
+    mesh(g,'spokes',spokeGeometry(width),black);
+    const hub=mesh(g,'hub',turned(THREE,[[0,-w-.012],[.022,-w-.012],[.03,-w],[.046,-w*.7],[.04,0],[.046,w*.7],[.03,w],[.022,w+.012],[0,w+.012]],24),alloy);
+    for(const side of discSides) {
+      mesh(g,`brakeDisc${side}`,turned(THREE,[[.098,-.0025],[.148,-.0025],[.148,.0025],[.098,.0025],[.098,-.0025]],48),silver,side*(w+.012));
+      const carrier=mesh(g,`discCarrier${side}`,new THREE.RingGeometry(.03,.1,30,1),discMat,side*(w+.0125));carrier.rotation.y=side*Math.PI/2;
+      for(let i=0;i<30;i++){const a=i/30*Math.PI*2,radius=i%2?.115:.134;const hole=mesh(g,`discDrill${side}:${i}`,new THREE.CircleGeometry(.0042,6),black,side*(w+.0152),Math.sin(a)*radius,Math.cos(a)*radius);hole.rotation.y=side*Math.PI/2;}
     }
     return {group:g,tire,rim,hub};
   }
+  const blackBoth=doubleSided.get(black),discMat=material(0x8d6b2f,.4,.7);
   const bikeFrontWheelPivot=group(motorcycleRoot,'bikeFrontWheelPivot');bikeFrontWheelPivot.position.set(0,.315,.72);
-  const bikeFrontWheelAssembly=wheel(bikeFrontWheelPivot,'frontWheel',.12);
+  const bikeFrontWheelAssembly=wheel(bikeFrontWheelPivot,'frontWheel',.12,[-1,1]);
   const bikeRearWheelMount=group(motorcycleRoot,'bikeRearWheelMount');bikeRearWheelMount.position.set(0,.315,-.715);
-  const bikeRearWheelAssembly=wheel(bikeRearWheelMount,'rearWheel',.16);
+  const bikeRearWheelAssembly=wheel(bikeRearWheelMount,'rearWheel',.16,[-1]);
   mesh(bikeRearWheelMount,'rearSprocket',new THREE.RingGeometry(.048,.12,40),alloy,.096,0,0).rotation.y=Math.PI/2;
   tube(motorcycleRoot,'driveChain',[[.105,.40,-.71],[.105,.50,-.24],[.105,.42,-.15],[.105,.23,-.69],[.105,.25,-.82],[.105,.35,-.83],[.105,.40,-.71]],.009,alloy);
   // Brand/model markings are the same physical decals in all three locales.
@@ -129,17 +172,29 @@ export function buildCB400(THREE, car, chrome, Reflector) {
   for(const side of [-1,1]) {
     rod(bikeFrontWheelPivot,`forkChrome${side}`,[side*.095,.08,-.03],[side*.095,.63,-.27],.021,chrome);
     rod(bikeFrontWheelPivot,`forkSlider${side}`,[side*.095,0,0],[side*.095,.32,-.137],.031,black);
-    box(bikeFrontWheelPivot,`brakeCaliper${side}`,.048,.10,.056,black,side*.098,.04,-.115);
+    pad(bikeFrontWheelPivot,`brakeCaliper${side}`,.05,.115,.06,discMat,side*.088,.045,-.12,.4).rotation.x=.4;
+    tube(bikeFrontWheelPivot,`brakeHose${side}`,[[side*.095,.1,-.13],[side*.12,.3,-.17],[side*.1,.5,-.26],[side*.04,.62,-.27]],.005,black);
+    mesh(bikeFrontWheelPivot,`axleNut${side}`,new THREE.CylinderGeometry(.016,.016,.02,6).rotateZ(Math.PI/2),silver,side*.128,0,0);
   }
   // Front fender follows the wheel pivot; upper circular arc, open below.
-  const fenderMat=red.clone();fenderMat.side=THREE.DoubleSide;
+  const fenderMat=doubleSided.get(red);
   const fenderPoints=[],fenderIndices=[];
   for(let i=0;i<=40;i++){const a=-1.13+i/40*2.26;for(let j=0;j<=8;j++){const x=(j/8-.5)*.15;fenderPoints.push(x,Math.cos(a)*(.359-.01*(x/.075)**2),Math.sin(a)*.359);}}
   for(let i=0;i<40;i++)for(let j=0;j<8;j++){const a=i*9+j;fenderIndices.push(a,a+9,a+1,a+1,a+9,a+10);}
   const fenderGeometry=new THREE.BufferGeometry();fenderGeometry.setAttribute('position',new THREE.Float32BufferAttribute(fenderPoints,3));fenderGeometry.setIndex(fenderIndices);fenderGeometry.computeVertexNormals();
   mesh(bikeFrontWheelPivot,'redFrontFender',fenderGeometry,fenderMat);
-  box(motorcycleRoot,'rearMudguard',.14,.035,.27,black,0,.68,-.94).rotation.x=.5;
-  box(motorcycleRoot,'plateBracket',.13,.15,.015,black,0,.69,-1.045).rotation.x=-.32;
+  box(motorcycleRoot,'rearMudguard',.14,.02,.27,black,0,.69,-.94).rotation.x=.5;
+  const plateCanvas=document.createElement('canvas');plateCanvas.width=256;plateCanvas.height=160;
+  {const c=plateCanvas.getContext('2d');c.fillStyle='#f7f8f4';c.fillRect(0,0,256,160);c.strokeStyle='#0b6b45';c.lineWidth=5;c.strokeRect(5,5,246,150);c.fillStyle='#0b6b45';c.textAlign='center';c.font='bold 34px sans-serif';c.fillText('練習 れ',128,48);c.font='bold 76px sans-serif';c.fillText('20-26',128,128);}
+  const plateTexture=new THREE.CanvasTexture(plateCanvas);plateTexture.colorSpace=THREE.SRGBColorSpace;
+  const bracket=box(motorcycleRoot,'plateBracket',.2,.13,.012,black,0,.68,-1.05);bracket.rotation.x=-.3;
+  const plate=mesh(bracket,'registrationPlate',new THREE.PlaneGeometry(.19,.119),new THREE.MeshStandardMaterial({map:plateTexture,roughness:.5}),0,0,-.0075);plate.rotation.y=Math.PI;
+  // Side-cover lettering.
+  const nameCanvas=document.createElement('canvas');nameCanvas.width=512;nameCanvas.height=128;
+  {const c=nameCanvas.getContext('2d');c.fillStyle='#f2f3f4';c.textAlign='center';c.font='italic bold 74px sans-serif';c.fillText('CB400',256,68);c.font='italic bold 32px sans-serif';c.fillText('SUPER FOUR',256,112);}
+  const nameTexture=new THREE.CanvasTexture(nameCanvas);nameTexture.colorSpace=THREE.SRGBColorSpace;
+  const nameMat=new THREE.MeshBasicMaterial({map:nameTexture,transparent:true,depthWrite:false});
+  for(const side of [-1,1])mesh(motorcycleRoot,`modelName${side}`,new THREE.PlaneGeometry(.17,.0425),nameMat,side*.176,.735,-.31).rotation.y=side*Math.PI/2;
   function makeBar(parent,label,y,z) {
     const g=group(parent,label);g.position.set(0,y,z);
     tube(g,'chromeHandlebar',[[-.36,0,-.06],[-.24,.014,-.04],[-.16,.005,-.01],[-.10,-.035,.025],[.10,-.035,.025],[.16,.005,-.01],[.24,.014,-.04],[.36,0,-.06]],.012,chrome);
@@ -225,11 +280,18 @@ export function buildCB400(THREE, car, chrome, Reflector) {
       const value=d.isRpm?rpm*12:speed,a=Math.PI*(.75+1.5*Math.min(value/d.max,1));c.strokeStyle='#ff5147';c.lineWidth=4;c.beginPath();c.moveTo(128,128);c.lineTo(128+Math.cos(a)*90,128+Math.sin(a)*90);c.stroke();c.fillStyle='#c5d7df';c.font='14px sans-serif';c.fillText(d.isRpm?'×1000':'km/h',128,176);c.fillStyle='#172c31';c.fillRect(94,189,68,25);c.fillStyle='#b6e2d4';c.font='18px monospace';c.fillText(d.isRpm?String(Math.round(rpm*12000)):String(speed),128,208);d.texture.needsUpdate=true;}
   }
   updateBikeCockpit(0,.22);
+  const rider=buildRider(THREE,motorcycleRoot);
+  const updateRider=()=>rider.holdBars(bikeHandlebar);
+  updateRider();
   function signal(label,x,y,z,color,w=.056) {
-    const mat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.02,roughness:.25});const m=box(motorcycleRoot,label,w,.034,.036,mat,x,y,z);
-    const light=new THREE.PointLight(color,0,3.5,2);light.position.copy(m.position);motorcycleRoot.add(light);return {mesh:m,light};
+    const mat=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.02,roughness:.18});
+    const m=mesh(motorcycleRoot,label,softBox(THREE,w,w>.1?.046:.05,.045,w>.1?.45:.75,[16,12]),mat,x,y,z);
+    const back=Math.sign(z)*-.02;
+    pad(motorcycleRoot,`${label}Shell`,w+.012,w>.1?.056:.06,.045,w>.1?black:chrome,x,y,z+back,.7);
+    if(w<.1)rod(motorcycleRoot,`${label}Stalk`,[Math.sign(x)*.06,y-.004,z+back],[x,y,z+back],.0075,black);
+    const light=createLampGlow(THREE,color,.4);light.position.copy(m.position);light.position.z+=Math.sign(z)*.05;motorcycleRoot.add(light);return {mesh:m,light};
   }
   const bikeSignalLamps={left:[signal('frontLeftSignal',.16,.905,.584,0xffa52a),signal('rearLeftSignal',.16,.78,-.985,0xffa52a)],right:[signal('frontRightSignal',-.16,.905,.584,0xffa52a),signal('rearRightSignal',-.16,.78,-.985,0xffa52a)]};
   const bikeBrakeLamp=signal('tailLamp',0,.849,-1.012,0xe51b2b,.16);
-  return {motorcycleRoot,bikeCockpitRoot,bikeCockpitBar,bikeHandlebar,bikeFrontWheelPivot,bikeFrontWheelAssembly,bikeRearWheelAssembly,bikeRearWheelMount,bikeSignalLamps,bikeBrakeLamp,updateBikeCockpit};
+  return {motorcycleRoot,bikeCockpitRoot,bikeCockpitBar,bikeHandlebar,bikeFrontWheelPivot,bikeFrontWheelAssembly,bikeRearWheelAssembly,bikeRearWheelMount,bikeSignalLamps,bikeBrakeLamp,updateBikeCockpit,updateRider,riderArms:rider.moving};
 }
