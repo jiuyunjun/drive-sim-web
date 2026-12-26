@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { holding, launch, openEditor, openSimulator, position, serve, testDrive, until } from './helpers.mjs';
+import { holding, launch, openEditor, openSimulator, position, SAMEZU, serve, testDrive, until } from './helpers.mjs';
 
 const EAST = Math.PI / 2;
 let server, browser;
@@ -26,6 +26,26 @@ for (const lang of ['zh', 'en', 'ja']) {
     await context.close();
   });
 }
+
+test('statistics: a map counts as used only once it is driven on', async () => {
+  const { page, context, errors } = await openSimulator(browser, server);
+  const events = (name) => page.evaluate((wanted) => window.dataLayer.map((entry) => [...entry]).filter((entry) => entry[0] === 'event' && entry[1] === wanted).map((entry) => entry[2]), name);
+  const [selected] = await events('select_map');
+  assert.equal(selected.map_trigger, 'link');
+  assert.equal((await events('map_drive')).length, 0);
+  await holding(page, 'w', () => until(async () => (await events('map_drive')).length > 0, 'the drive is counted'));
+  const [used] = await events('map_drive');
+  assert.equal(used.map_id, SAMEZU);
+  assert.equal(used.vehicle_type, 'sedan');
+  assert.ok(used.platform);
+  // Leaving the page sends what is left of the time.
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const times = await events('drive_map_play_time');
+  assert.ok(times.length > 0);
+  assert.ok(times.every((entry) => entry.map_id === SAMEZU && Number.isInteger(entry.driving_seconds)));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
 
 test('a slope is climbed end to end but not from the side', async () => {
   const slope = { type: 'slope', x: -40, z: 0, r: EAST, len: 36, width: 7, height: 1.5 };

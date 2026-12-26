@@ -1,3 +1,4 @@
+import { createDriveMeter, detectPlatform } from './analytics.js';
 import { createHaptics, applyRenderQuality, getQualityTier, createAdaptiveScaler, shouldVibrateOnRelease } from './mobile-experience.js';
 import { setupDrivingLayout, createInsetRenderer } from './ui-layout.js';
 import * as THREE from 'three';
@@ -225,9 +226,12 @@ function getAnalyticsTracker() {
   return typeof window.gtag === 'function' ? window.gtag : null;
 }
 
+const ANALYTICS_PLATFORM = detectPlatform(navigator);
+
 function getDeviceAnalyticsMeta() {
   const isMobile = isMobileLikeDevice();
   return {
+    platform: ANALYTICS_PLATFORM,
     device_type: isMobile ? 'mobile' : 'desktop',
     device_orientation: window.innerWidth >= window.innerHeight ? 'landscape' : 'portrait',
     screen_resolution: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
@@ -244,6 +248,7 @@ function trackAnalyticsEvent(eventName, params = {}) {
     page_path: window.location.pathname,
     page_title: document.title,
     language: document.documentElement.lang || navigator.language || 'unknown',
+    vehicle_type: state.vehicleType,
     ...getDeviceAnalyticsMeta(),
     ...params,
   });
@@ -258,6 +263,12 @@ const playtimeAnalytics = {
   currentMapLabel: '',
   currentMapSource: 'built_in',
 };
+
+// Sent when somebody really drives on a map: the count to compare maps by.
+const driveMeter = createDriveMeter(() => {
+  const { mapId, mapLabel, mapSource } = getCurrentMapAnalyticsMeta();
+  trackAnalyticsEvent('map_drive', { map_id: mapId, map_label: mapLabel, map_source: mapSource });
+});
 
 function isAnalyticsActive() {
   return !document.hidden;
@@ -283,7 +294,8 @@ function stopPlaytimeTracking(now = performance.now()) {
 
 function getCurrentMapAnalyticsMeta() {
   const isCustomMap = state.selectedMapId === 'custom';
-  const fallbackLabel = isCustomMap ? (state.currentMapImage || 'custom-map') : (state.selectedMapId || 'unknown');
+  // The name of an uploaded file is the visitor's own business and is not sent.
+  const fallbackLabel = isCustomMap ? 'custom-map' : (state.selectedMapId || 'unknown');
   return {
     mapId: isCustomMap ? 'custom' : (state.selectedMapId || 'unknown'),
     mapLabel: fallbackLabel,
@@ -296,6 +308,7 @@ function syncPlaytimeMapContext() {
   playtimeAnalytics.currentMapId = mapId;
   playtimeAnalytics.currentMapLabel = mapLabel;
   playtimeAnalytics.currentMapSource = mapSource;
+  driveMeter.startMap(mapId);
 }
 
 function flushPlaytimeAnalytics(reason) {
@@ -311,7 +324,6 @@ function flushPlaytimeAnalytics(reason) {
       reason,
       value: pageSeconds,
       play_time_seconds: pageSeconds,
-      engagement_time_msec: pageSeconds * 1000,
       current_map_id: playtimeAnalytics.currentMapId || 'unknown',
       current_map_label: playtimeAnalytics.currentMapLabel || 'unknown',
       current_map_source: playtimeAnalytics.currentMapSource || 'built_in',
@@ -324,7 +336,7 @@ function flushPlaytimeAnalytics(reason) {
       reason,
       value: mapSeconds,
       play_time_seconds: mapSeconds,
-      engagement_time_msec: mapSeconds * 1000,
+      driving_seconds: driveMeter.takeSeconds(),
       map_id: playtimeAnalytics.currentMapId,
       map_label: playtimeAnalytics.currentMapLabel || playtimeAnalytics.currentMapId,
       map_source: playtimeAnalytics.currentMapSource || 'built_in',
@@ -2919,7 +2931,8 @@ async function loadMapCatalog() {
   }
 }
 
-async function loadBuiltInMap(mapId, shouldReset = true) {
+// `trigger` says who asked for the map: the menu, a course, a link, or nobody (auto).
+async function loadBuiltInMap(mapId, shouldReset = true, trigger = 'menu') {
   flushPlaytimeAnalytics('map_change');
   const resolvedMapId = availableMaps.includes(mapId) ? mapId : availableMaps[0];
   const configUrl = new URL(`${resolvedMapId}.json`, MAPS_BASE_URL);
@@ -2942,6 +2955,7 @@ async function loadBuiltInMap(mapId, shouldReset = true) {
     map_id: resolvedMapId,
     map_label: state.currentMapImage || resolvedMapId,
     map_source: 'built_in',
+    map_trigger: trigger,
   });
 
   if (mapConfig.tiles) {
@@ -2972,8 +2986,9 @@ function handleMapUpload(file) {
     syncMapPresetControl('custom');
     trackAnalyticsEvent('select_map', {
       map_id: 'custom',
-      map_label: state.currentMapImage,
+      map_label: 'custom-map',
       map_source: 'custom',
+      map_trigger: 'menu',
     });
     applyMapSource(reader.result);
   };
@@ -2993,8 +3008,9 @@ mapPresetEl?.addEventListener('change', () => {
       syncPlaytimeMapContext();
       trackAnalyticsEvent('select_map', {
         map_id: 'custom',
-        map_label: state.currentMapImage || 'custom-map',
+        map_label: 'custom-map',
         map_source: 'custom',
+        map_trigger: 'menu',
       });
       applyMapSource(state.mapImageDataUrl);
     } else {
@@ -3168,7 +3184,7 @@ courseMode = createCourseMode(THREE, mergeGeometries, {
   mapIds: () => availableMaps,
   mapLabel: getMapLabel,
   thumbnailUrl: (mapId) => new URL(`${encodeURIComponent(mapId)}.thumb.webp`, MAPS_BASE_URL).href,
-  loadMap: (mapId) => (availableMaps.includes(mapId) ? loadBuiltInMap(mapId) : Promise.resolve()),
+  loadMap: (mapId) => (availableMaps.includes(mapId) ? loadBuiltInMap(mapId, true, 'course') : Promise.resolve()),
   setMapWidth: updateMapWidth,
   getVehicle: () => ({ x: car.position.x, z: car.position.z, heading: state.heading, speed: state.speed, type: state.vehicleType }),
   setVehicle(pose, speed) {
@@ -3205,7 +3221,6 @@ resetCar();
 setView('follow');
 setVehicleType(state.vehicleType);
 setUiCollapsed(isMobileLikeDevice() ? true : Boolean(persistedSettings?.uiCollapsed));
-syncPlaytimeMapContext();
 beginPlaytimeTracking();
 startPlaytimeHeartbeat();
 
@@ -3215,24 +3230,26 @@ async function initializeMaps() {
     const sharedId = new URLSearchParams(window.location.search).get('course');
     const shared = sharedId ? await courseMode.fetchShared(sharedId) : null;
     if (shared && availableMaps.includes(shared.course.mapId)) {
-      await loadBuiltInMap(shared.course.mapId, false);
+      await loadBuiltInMap(shared.course.mapId, false, 'link');
       await courseMode.driveShared(shared);
       return;
     }
     // Course links on the page use ?map=<name> to open a specific built-in map.
     const requestedMapId = new URLSearchParams(window.location.search).get('map');
-    if (requestedMapId && availableMaps.includes(requestedMapId)) {
+    const isLinked = requestedMapId !== null && availableMaps.includes(requestedMapId);
+    if (isLinked) {
       state.selectedMapId = requestedMapId;
     }
     const requestedVehicle = new URLSearchParams(window.location.search).get('vehicle');
     if (requestedVehicle === 'sedan' || requestedVehicle === 'motorcycle') setVehicleType(requestedVehicle);
     if (state.selectedMapId === 'custom' && state.mapImageDataUrl) {
+      syncPlaytimeMapContext();
       syncMapPresetControl('custom');
       await applyMapSource(state.mapImageDataUrl, false);
       showFirstRunHintOnce();
       return;
     }
-    await loadBuiltInMap(state.selectedMapId, false);
+    await loadBuiltInMap(state.selectedMapId, false, isLinked ? 'link' : 'auto');
     // The course pages link straight to the notes about their test center.
     if (new URLSearchParams(window.location.search).has('reports')) courseMode.openReports({ mapId: state.selectedMapId });
     showFirstRunHintOnce();
@@ -3294,6 +3311,7 @@ function animate() {
   const dt = paused ? 0 : Math.min(elapsed, 0.05);
   const poseBefore = { x: car.position.x, z: car.position.z, heading: state.heading };
   updateCar(dt);
+  driveMeter.step(state.speed, dt);
   if (courseMode.step(dt, poseBefore)) shadowMapDirty = true;
   applyGround(dt);
   updateTurnSignal(dt);

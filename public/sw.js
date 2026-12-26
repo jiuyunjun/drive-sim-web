@@ -1,4 +1,4 @@
-const CACHE_NAME = 'drive-sim-runtime-v38';
+const CACHE_NAME = 'drive-sim-runtime-v39';
 const APP_SHELL_CACHE = [
   '/assets/theme.css',
   '/assets/fonts/hand-zh.woff2',
@@ -7,6 +7,7 @@ const APP_SHELL_CACHE = [
   '/assets/style.css',
   '/assets/course.css',
   '/assets/app.js',
+  '/assets/analytics.js',
   '/assets/mobile-experience.js',
   '/assets/ui-layout.js',
   '/assets/mesh-merge.js',
