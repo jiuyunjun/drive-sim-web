@@ -22,6 +22,8 @@ export async function serve() {
     createReadStream(path).pipe(response);
   });
   await new Promise((resolve) => { server.listen(0, resolve); });
+  // A browser that fails to start must not leave the test run waiting for this server.
+  server.unref();
   return { url: `http://localhost:${server.address().port}`, close: () => server.close() };
 }
 
