@@ -1,10 +1,10 @@
 {
   "image": "千葉幕張免許センター四輪.webp",
-  "mapWidth": 431,
+  "mapWidth": 348,
   "maxSpeed": 17,
   "startPose": {
-    "x": 10.3,
-    "z": -104.2,
+    "x": 8.3,
+    "z": -84.1,
     "heading": 1.589491
   },
   "tiles": {

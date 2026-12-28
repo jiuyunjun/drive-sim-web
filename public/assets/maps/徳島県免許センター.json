@@ -1,10 +1,10 @@
 {
   "image": "徳島県免許センター.webp",
-  "mapWidth": 457,
+  "mapWidth": 321,
   "maxSpeed": 17,
   "startPose": {
-    "x": -144.6,
-    "z": -54.4,
+    "x": -101.6,
+    "z": -38.2,
     "heading": 1.580315
   },
   "tiles": {

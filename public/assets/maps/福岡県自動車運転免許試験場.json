@@ -1,10 +1,10 @@
 {
   "image": "福岡県自動車運転免許試験場.webp",
-  "mapWidth": 472,
+  "mapWidth": 325,
   "maxSpeed": 17,
   "startPose": {
-    "x": -217.1,
-    "z": -72.9,
+    "x": -149.5,
+    "z": -50.2,
     "heading": 1.431268
   },
   "tiles": {

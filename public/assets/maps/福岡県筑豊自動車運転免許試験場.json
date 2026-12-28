@@ -1,10 +1,10 @@
 {
   "image": "福岡県筑豊自動車運転免許試験場.webp",
-  "mapWidth": 500,
+  "mapWidth": 369,
   "maxSpeed": 10,
   "startPose": {
-    "x": 81.4,
-    "z": 101.5,
+    "x": 60.1,
+    "z": 74.9,
     "heading": 2.236674
   },
   "tiles": {

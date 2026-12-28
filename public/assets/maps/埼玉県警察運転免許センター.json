@@ -1,10 +1,10 @@
 {
   "image": "埼玉県警察運転免許センター.webp",
-  "mapWidth": 641,
+  "mapWidth": 492,
   "maxSpeed": 17,
   "startPose": {
-    "x": 72.3,
-    "z": -9.0,
+    "x": 55.5,
+    "z": -6.9,
     "heading": 0.01218
   },
   "tiles": {

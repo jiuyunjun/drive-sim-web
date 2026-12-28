@@ -1,10 +1,10 @@
 {
   "image": "長崎県大村市運転免許試験場.webp",
-  "mapWidth": 520,
+  "mapWidth": 398,
   "maxSpeed": 17,
   "startPose": {
-    "x": 33.3,
-    "z": 108.2,
+    "x": 25.5,
+    "z": 82.8,
     "heading": 3.125587
   },
   "tiles": {

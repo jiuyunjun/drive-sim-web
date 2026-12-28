@@ -1,10 +1,10 @@
 {
   "image": "京都府自動車運転免許試験場.webp",
-  "mapWidth": 439,
+  "mapWidth": 342,
   "maxSpeed": 17,
   "startPose": {
-    "x": 22.2,
-    "z": 79.7,
+    "x": 17.3,
+    "z": 60.1,
     "heading": 4.691834
   },
   "tiles": {

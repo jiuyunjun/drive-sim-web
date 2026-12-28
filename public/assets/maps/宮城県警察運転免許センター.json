@@ -1,10 +1,10 @@
 {
   "image": "宮城県警察運転免許センター.webp",
-  "mapWidth": 500,
+  "mapWidth": 596,
   "maxSpeed": 17,
   "startPose": {
-    "x": -160,
-    "z": 55,
+    "x": -190.7,
+    "z": 64.0,
     "heading": 1.57079633
   },
   "tiles": {

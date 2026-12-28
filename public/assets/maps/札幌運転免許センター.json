@@ -1,10 +1,10 @@
 {
   "image": "札幌運転免許センター.webp",
-  "mapWidth": 422,
+  "mapWidth": 335,
   "maxSpeed": 17,
   "startPose": {
-    "x": 174.7,
-    "z": -28.3,
+    "x": 138.7,
+    "z": -22.5,
     "heading": 6.271602
   },
   "tiles": {
