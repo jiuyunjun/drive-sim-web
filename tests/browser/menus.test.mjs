@@ -9,7 +9,7 @@ after(async () => { await browser?.close(); server?.close(); });
 test('maps are found by prefecture and by name', async () => {
   const { page, context, errors } = await openSimulator(browser, server, { settings: { uiCollapsed: false } });
   await page.locator('.mapPicker.is-large').click();
-  assert.equal(await page.locator('.mapCard').count(), 27);
+  assert.equal(await page.locator('.mapCard').count(), 28);
   await page.locator('.pickerPlaces button', { hasText: '东京' }).click();
   assert.equal(await page.locator('.mapCard').count(), 2);
   await page.locator('.mapPickerDialog input[type=search]').fill('hirabari');

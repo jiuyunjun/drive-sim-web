@@ -1,0 +1,16 @@
+{
+  "image": "東三河運転免許センター.webp",
+  "mapWidth": 246,
+  "maxSpeed": 17,
+  "startPose": {
+    "x": -39.5,
+    "z": 43.2,
+    "heading": 4.059585
+  },
+  "tiles": {
+    "width": 8192,
+    "height": 4665,
+    "size": 1024,
+    "gutter": 8
+  }
+}

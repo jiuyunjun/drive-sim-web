@@ -62,6 +62,7 @@ export const MAP_PLACES = Object.freeze({
   福岡県筑豊自動車運転免許試験場: { slug: 'chikuho', prefecture: 'fukuoka' },
   静岡県はいなん自動車学校: { slug: 'shizuoka-hainan', prefecture: 'shizuoka' },
   新潟県運転免許センター長岡支所: { slug: 'nagaoka', prefecture: 'niigata' },
+  東三河運転免許センター: { slug: 'higashi-mikawa', prefecture: 'aichi' },
 });
 
 const plain = (value) => String(value).normalize('NFKC').toLowerCase();
