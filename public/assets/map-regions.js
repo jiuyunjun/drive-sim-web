@@ -25,6 +25,7 @@ export const PREFECTURES = Object.freeze({
   mie: { region: 'chubu', ja: '三重', en: 'Mie', zh: '三重' },
   kyoto: { region: 'kansai', ja: '京都', en: 'Kyoto', zh: '京都' },
   osaka: { region: 'kansai', ja: '大阪', en: 'Osaka', zh: '大阪' },
+  nara: { region: 'kansai', ja: '奈良', en: 'Nara', zh: '奈良' },
   hiroshima: { region: 'west', ja: '広島', en: 'Hiroshima', zh: '广岛' },
   tokushima: { region: 'west', ja: '徳島', en: 'Tokushima', zh: '德岛' },
   kagawa: { region: 'west', ja: '香川', en: 'Kagawa', zh: '香川' },
@@ -62,6 +63,7 @@ export const MAP_PLACES = Object.freeze({
   静岡県はいなん自動車学校: { slug: 'shizuoka-hainan', prefecture: 'shizuoka' },
   新潟県運転免許センター長岡支所: { slug: 'nagaoka', prefecture: 'niigata' },
   東三河運転免許センター: { slug: 'higashi-mikawa', prefecture: 'aichi' },
+  奈良県警察本部運転免許センター: { slug: 'nara', prefecture: 'nara' },
 });
 
 // Maps that turned out to show the same place as another one. Old links and saved settings

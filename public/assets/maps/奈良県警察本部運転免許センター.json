@@ -1,0 +1,16 @@
+{
+  "image": "奈良県警察本部運転免許センター.webp",
+  "mapWidth": 334,
+  "maxSpeed": 17,
+  "startPose": {
+    "x": -50.9,
+    "z": 49.4,
+    "heading": 4.712389
+  },
+  "tiles": {
+    "width": 8192,
+    "height": 4665,
+    "size": 1024,
+    "gutter": 8
+  }
+}

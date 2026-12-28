@@ -697,4 +697,28 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://drive.lazydoglab.com/ja/courses/higashi-mikawa/" />
     <image:image><image:loc>https://drive.lazydoglab.com/assets/maps/%E6%9D%B1%E4%B8%89%E6%B2%B3%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC.thumb.webp</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://drive.lazydoglab.com/ja/courses/nara/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://drive.lazydoglab.com/ja/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://drive.lazydoglab.com/en/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://drive.lazydoglab.com/zh/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://drive.lazydoglab.com/ja/courses/nara/" />
+    <image:image><image:loc>https://drive.lazydoglab.com/assets/maps/%E5%A5%88%E8%89%AF%E7%9C%8C%E8%AD%A6%E5%AF%9F%E6%9C%AC%E9%83%A8%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC.thumb.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://drive.lazydoglab.com/en/courses/nara/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://drive.lazydoglab.com/ja/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://drive.lazydoglab.com/en/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://drive.lazydoglab.com/zh/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://drive.lazydoglab.com/ja/courses/nara/" />
+    <image:image><image:loc>https://drive.lazydoglab.com/assets/maps/%E5%A5%88%E8%89%AF%E7%9C%8C%E8%AD%A6%E5%AF%9F%E6%9C%AC%E9%83%A8%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC.thumb.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://drive.lazydoglab.com/zh/courses/nara/</loc>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://drive.lazydoglab.com/ja/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://drive.lazydoglab.com/en/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://drive.lazydoglab.com/zh/courses/nara/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://drive.lazydoglab.com/ja/courses/nara/" />
+    <image:image><image:loc>https://drive.lazydoglab.com/assets/maps/%E5%A5%88%E8%89%AF%E7%9C%8C%E8%AD%A6%E5%AF%9F%E6%9C%AC%E9%83%A8%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E3%82%BB%E3%83%B3%E3%82%BF%E3%83%BC.thumb.webp</image:loc></image:image>
+  </url>
 </urlset>
