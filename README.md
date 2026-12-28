@@ -27,7 +27,7 @@ A browser-based 3D driving simulator for practicing Japanese driving test course
 - **Tiled maps**: a small overview loads first, then full-resolution tiles only around the vehicle
 - **Graphics quality** presets (Low / Medium / High / Auto) and time of day (day / sunset / night with headlights)
 - **Gamepad support**: left stick steers, RT / LT throttle and brake, A reverses, LB / RB signals, Y view, Start resets
-- **Trilingual UI**: 中文 / English / 日本語, auto-selected from the browser language
+- **Trilingual UI**: 中文 / English / 日本語, with the browser language offered on the front page
 - All settings persist in the browser's local storage
 
 ### Controls (keyboard)
@@ -60,7 +60,7 @@ Then open http://localhost:8000/. Three.js `0.180.0` is loaded from unpkg via an
 
 ```text
 public/
-  index.html               Language router (redirects to /zh/, /en/ or /ja/)
+  index.html               Japanese front page; offers Chinese and English by browser language
   zh/ en/ ja/index.html    Localized entry pages
   zh/ en/ ja/courses/      Generated course pages for search engines (do not edit by hand)
   assets/
@@ -143,7 +143,7 @@ The course map images in `public/assets/maps/` are based on publicly available c
 - **地图分块加载**：先加载小尺寸全图，再只加载车辆附近的高清切块
 - **画质档位**：低 / 中 / 高 / 自动，时段可选白天 / 傍晚 / 夜间（自动开车灯）
 - **手柄支持**：左摇杆转向，RT / LT 油门与刹车，A 倒车，LB / RB 转向灯，Y 切换视角，Start 重置
-- **三语界面**：中文 / English / 日本語，按浏览器语言自动切换
+- **三语界面**：中文 / English / 日本語，首页按浏览器语言提示入口
 - 所有设置自动保存在浏览器本地
 
 ### 键盘操作
@@ -176,7 +176,7 @@ python -m http.server 8000
 
 ```text
 public/
-  index.html               语言分流入口（跳转到 /zh/、/en/ 或 /ja/）
+  index.html               日文首页，按浏览器语言提示中文 / 英文入口
   zh/ en/ ja/index.html    三种语言的入口页面
   zh/ en/ ja/courses/      面向搜索引擎的考场页面（脚本生成，不要手改）
   assets/

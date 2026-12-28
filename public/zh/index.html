@@ -2,6 +2,14 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // The site's former addresses. Unpublished drafts live in this browser under the old address, so keep those visitors there.
+    if (/^drive-sim-web\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
+      let hasDraft = false;
+      try { hasDraft = Object.keys(localStorage).some((key) => key.startsWith('driveSimCourseDraftV1:')); } catch { /* storage is off */ }
+      if (!hasDraft) location.replace('https://drive.lazydoglab.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#fcfdf9" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -67,7 +75,7 @@
       <button class="quickViewBtn" data-view-target="orbit" type="button" data-i18n="quick.orbit">Free</button>
     </div>
     <div class="panel">
-      <h1 data-i18n="hero.title">驾驶考试中心 3D 模拟驾驶</h1>
+      <h1 data-i18n="hero.title">日本驾照考场 3D 模拟驾驶</h1>
       <p data-i18n="hero.description">选择一张地图，或者上传一张平面地图图片，把它作为地面贴图，然后直接在网页里开车。</p>
       <div class="tips">
         <strong data-i18n="tips.title">操作指南：</strong>

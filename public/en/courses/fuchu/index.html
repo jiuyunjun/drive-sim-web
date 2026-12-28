@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // The site's former addresses. Unpublished drafts live in this browser under the old address, so keep those visitors there.
+    if (/^drive-sim-web\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
+      let hasDraft = false;
+      try { hasDraft = Object.keys(localStorage).some((key) => key.startsWith('driveSimCourseDraftV1:')); } catch { /* storage is off */ }
+      if (!hasDraft) location.replace('https://drive.lazydoglab.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#fcfdf9" />
   <title>Fuchu Driver's License Test Center, Tokyo Course: Free 3D Gaimen Kirikae Practice</title>

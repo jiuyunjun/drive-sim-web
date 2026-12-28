@@ -17,7 +17,7 @@ const TRANSLATIONS = {
       orbit: '自由',
     },
     hero: {
-      title: '驾驶考试中心 3D 模拟驾驶',
+      title: '日本驾照考场 3D 模拟驾驶',
       description: '选择一张地图，或者上传一张平面地图图片，把它作为地面贴图，然后直接在网页里开车。',
     },
     controls: {
@@ -412,7 +412,7 @@ const TRANSLATIONS = {
       orbit: 'Free',
     },
     hero: {
-      title: 'Driving Test Center 3D Driving Simulator',
+      title: 'Japan Driving Test Center 3D Simulator',
       description: 'Choose a map, or upload a top-down map image, use it as the ground texture, and drive directly in the browser.',
     },
     controls: {
@@ -794,7 +794,7 @@ const TRANSLATIONS = {
   ja: {
     meta: {
       title: '免許センター・試験場コース練習 3D運転シミュレーター | Drive Sim Web',
-      appleTitle: '運転試験センター',
+      appleTitle: '免許センター',
     },
     ui: {
       hideMenu: 'メニューを隠す',
@@ -807,7 +807,7 @@ const TRANSLATIONS = {
       orbit: '自由',
     },
     hero: {
-      title: '運転試験センター 3D シミュレーター',
+      title: '運転免許センター・試験場 3D運転シミュレーター',
       description: 'マップを選ぶか、上から見た地図画像をアップロードして地面テクスチャにし、そのままブラウザで運転できます。',
     },
     controls: {

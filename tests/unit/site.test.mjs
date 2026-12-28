@@ -36,6 +36,16 @@ test('what search engines read first is in the page itself, in its own language'
   for (const word of ['外免切替', '試験場', '免許センター', '運転シミュレーター']) assert.ok(front.slice(front.indexOf('<body>')).includes(word), word);
 });
 
+test('the front page stays Japanese in an English browser, which is what search engines use', () => {
+  const front = read('index.html');
+  assert.ok(!/document\.title\s*=|documentElement\.lang\s*=/.test(front));
+});
+
+test('every page moves visitors from the former addresses', () => {
+  const urls = [...read('sitemap.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => url);
+  for (const url of urls) assert.ok(read(toFile(url)).includes("location.replace('https://drive.lazydoglab.com'"), url);
+});
+
 test('the service worker caches every script and style, and nothing that is gone', () => {
   const list = [...read('sw.js').split('];')[0].matchAll(/'\/([^']+)'/g)].map(([, path]) => path);
   for (const path of list) assert.ok(existsSync(PUBLIC + path), path);

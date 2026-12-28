@@ -2,6 +2,14 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // The site's former addresses. Unpublished drafts live in this browser under the old address, so keep those visitors there.
+    if (/^drive-sim-web\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
+      let hasDraft = false;
+      try { hasDraft = Object.keys(localStorage).some((key) => key.startsWith('driveSimCourseDraftV1:')); } catch { /* storage is off */ }
+      if (!hasDraft) location.replace('https://drive.lazydoglab.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#fcfdf9" />
   <meta name="description" content="試験場・免許センターのコース練習ができる運転シミュレーター・ゲーム。四輪・バイク対応、地図アップロード対応、日本語・英語・中文ページあり。" />
@@ -33,6 +41,8 @@
   <link rel="stylesheet" href="./assets/theme.css" />
   <link rel="stylesheet" href="./assets/pages.css" />
   <style>
+    .languageOffer { margin: 0; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 6px; font-size: 15px; }
+    .languageOffer a { font-weight: 600; }
     .opening { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px 52px; align-items: center; padding: 34px 0 18px; }
     .opening h1 { margin: 0 0 16px; font-size: clamp(36px, 5.4vw, 58px); line-height: 1.24; }
     .opening h1 span { display: block; }
@@ -84,188 +94,13 @@
     }
   </script>
   <script>
-    const ROOT_PAGE_COPY = {
-      "ja": {
-        "lang": "ja",
-        "title": "試験場・免許センター向け運転シミュレーター・ゲーム | by LazyDogLab",
-        "description": "試験場・免許センターのコース練習ができる運転シミュレーター・ゲーム。四輪・バイク対応、地図アップロード対応、日本語・英語・中文ページあり。",
-        "name": "免許コース練習 3Dシミュレーター",
-        "heading": "試験場に行く前に、\nひと走り。",
-        "lead": "鮫洲・府中・門真・平針など、全国28か所の試験場・免許センター・教習所のコースを、航空写真をもとに3Dにしました。ブラウザで開けば、すぐ運転席です。",
-        "start": "乗って出発",
-        "courses": "28か所のコースを見る",
-        "routeNote": "赤ペンが今日のルート。東京・鮫洲試験場",
-        "driveNote": "クランクに入ったところ",
-        "factsTitle": "できること",
-        "facts": [
-          [
-            "コース",
-            "北海道から沖縄まで28か所。S字もクランクも元の場所に"
-          ],
-          [
-            "車種",
-            "四輪とバイク。一本橋は試験と同じ幅30cm"
-          ],
-          [
-            "ルート作り",
-            "当たったコースを指でなぞって描く。信号、坂道、踏切も置ける"
-          ],
-          [
-            "みんなと",
-            "描いたコースを公開。人のコースを走って、直して、いいね"
-          ],
-          [
-            "料金",
-            "無料。登録もダウンロードも時間制限もなし"
-          ],
-          [
-            "機種",
-            "スマホは横向き、PCはキーボードかゲームパッドで"
-          ]
-        ],
-        "moreTitle": "つくっている人",
-        "lab": "LazyDogLab という小さな工房で、個人でつくっています。",
-        "labLink": "ほかの作品を見る",
-        "bridge": "翻訳・返信・語学学習に使えるブラウザ拡張 Linguabridge もあります。",
-        "bridgeLink": "Linguabridge を見る",
-        "contact": "コースの追加や不具合は、お気軽にどうぞ。",
-        "email": "メール",
-        "wechat": "WeChat",
-        "copyHint": "クリックでコピー",
-        "copied": "コピーしました",
-        "failed": "コピーに失敗しました",
-        "topic": "外免切替・技能試験のコース練習 3D運転シミュレーター",
-        "mapAlt": "東京都鮫洲運転免許試験場のコースの航空写真。クランクを通るルートを赤ペンで示している",
-        "driveAlt": "運転シミュレーターの画面。白いセダンがクランクに入るところ",
-        "picksTitle": "試験場・免許センターを選ぶ",
-        "picks": [
-          "鮫洲運転免許試験場",
-          "府中運転免許試験場",
-          "門真運転免許試験場",
-          "平針運転免許試験場"
-        ]
-      },
-      "en": {
-        "lang": "en",
-        "title": "Driving Test Center & License Course Simulator Game | by LazyDogLab",
-        "description": "Practice driving test center and license course maps in the browser. Supports sedan, motorcycle, custom map uploads, and Japanese, English, and Chinese pages.",
-        "name": "Japan driving test courses in 3D",
-        "heading": "Drive it here\nbefore the test.",
-        "lead": "Samezu, Fuchu, Kadoma, Hirabari and more: 28 driver's license centers and driving schools across Japan, rebuilt in 3D from aerial photos. Open it in your browser and you are in the driver's seat.",
-        "start": "Get in and go",
-        "courses": "See all 28 courses",
-        "routeNote": "Today's route, in red pen. Samezu test center, Tokyo",
-        "driveNote": "Turning into the crank",
-        "factsTitle": "What you can do",
-        "facts": [
-          [
-            "Courses",
-            "28, from Hokkaido to Okinawa. S-curves and cranks where they really are"
-          ],
-          [
-            "Vehicles",
-            "Car and motorcycle. The narrow bridge is 30 cm wide, as in the test"
-          ],
-          [
-            "Your route",
-            "Trace the route you were given with a finger. Add signals, slopes, rail crossings"
-          ],
-          [
-            "Together",
-            "Share your course. Drive other people's, improve them, like them"
-          ],
-          [
-            "Price",
-            "Free. No sign-up, no download, no time limit"
-          ],
-          [
-            "Devices",
-            "A phone held sideways, or a computer with keyboard or gamepad"
-          ]
-        ],
-        "moreTitle": "Who makes this",
-        "lab": "One person, at a small workshop called LazyDogLab.",
-        "labLink": "See other projects",
-        "bridge": "There is also Linguabridge, a browser extension for translating, replying and learning languages.",
-        "bridgeLink": "Open Linguabridge",
-        "contact": "Missing a course? Found a bug? Say hello.",
-        "email": "Email",
-        "wechat": "WeChat",
-        "copyHint": "Click to copy",
-        "copied": "Copied",
-        "failed": "Copy failed",
-        "topic": "Japan driving test & gaimen kirikae practice simulator",
-        "mapAlt": "Aerial photo of the Samezu test course in Tokyo with a route through the crank drawn in red pen",
-        "driveAlt": "The driving simulator: a white sedan turning into the crank",
-        "picksTitle": "Pick a license center",
-        "picks": [
-          "Samezu, Tokyo",
-          "Fuchu, Tokyo",
-          "Kadoma, Osaka",
-          "Hirabari, Aichi"
-        ]
-      },
-      "zh": {
-        "lang": "zh-CN",
-        "title": "试验场 / 免许中心驾驶模拟器 / 游戏 | by LazyDogLab",
-        "description": "在浏览器里练习试验场和免许中心路线，支持四轮、摩托、自定义地图上传，以及日语、英语、中文页面。",
-        "name": "日本驾照考场 3D 模拟练习",
-        "heading": "去考场之前，\n先开一遍。",
-        "lead": "鲛洲、府中、门真、平针……日本 28 个驾照考场和驾校，照着航拍图搬进了 3D。浏览器打开，人就在驾驶座上了。",
-        "start": "上车出发",
-        "courses": "看看 28 个考场",
-        "routeNote": "红笔画的是今天的路线，东京鲛洲考场",
-        "driveNote": "刚拐进直角弯",
-        "factsTitle": "能练什么",
-        "facts": [
-          [
-            "考场",
-            "从北海道到冲绳，28 个。S 弯、直角弯都在原来的位置"
-          ],
-          [
-            "车",
-            "轿车和摩托车。一本桥跟考试一样，30 厘米宽"
-          ],
-          [
-            "画路线",
-            "抽到哪条，手指一划就画出来，还能摆信号灯、坡道、铁路道口"
-          ],
-          [
-            "跟大家",
-            "画好的发出去。别人的也能开，能改，能点赞"
-          ],
-          [
-            "费用",
-            "免费。不用注册，不用下载，不限时间"
-          ],
-          [
-            "设备",
-            "手机横过来，或者电脑接键盘、手柄"
-          ]
-        ],
-        "moreTitle": "谁在做",
-        "lab": "一个人，在一间叫 LazyDogLab 的小作坊里做的。",
-        "labLink": "看看别的作品",
-        "bridge": "还做了个浏览器插件 Linguabridge，翻译、回消息、学外语都能用。",
-        "bridgeLink": "打开 Linguabridge",
-        "contact": "想加考场，或者哪里坏了，直接找我。",
-        "email": "邮箱",
-        "wechat": "微信",
-        "copyHint": "点击复制",
-        "copied": "已复制",
-        "failed": "复制失败",
-        "topic": "日本驾照外免切替、技能考试 3D 模拟练习",
-        "mapAlt": "东京鲛洲驾照考场的航拍图，红笔画出穿过直角弯的路线",
-        "driveAlt": "模拟驾驶画面：白色轿车正拐进直角弯",
-        "picksTitle": "挑一个考场",
-        "picks": [
-          "东京鲛洲驾照考场",
-          "东京府中驾照考场",
-          "大阪门真驾照考场",
-          "爱知平针驾照考场"
-        ]
-      }
+    // The page itself stays Japanese whatever the browser asks for: search engines render it with
+    // an English browser and would otherwise index it in English. Others get a line in their language.
+    const ROOT_OFFERS = {
+      en: { lang: 'en', text: 'This page is in Japanese. The simulator is available in English:', start: 'Start driving', courses: 'See all courses' },
+      zh: { lang: 'zh-CN', text: '这个页面是日文的，模拟器有中文版：', start: '开始驾驶', courses: '看看所有考场' },
     };
+    const ROOT_COPY_HINT = {"copyHint": "クリックでコピー", "copied": "コピーしました", "failed": "コピーに失敗しました"};
 
     function resolveRootLocale() {
       const languages = Array.isArray(navigator.languages) && navigator.languages.length
@@ -325,33 +160,18 @@
     document.addEventListener('DOMContentLoaded', () => {
       const WECHAT_ID = 'JIUYUNJIUYUN';
       const locale = resolveRootLocale();
-      const copy = ROOT_PAGE_COPY[locale];
-      const setMeta = (selector, value) => {
-        const element = document.querySelector(selector);
-        if (element) element.setAttribute('content', value);
-      };
+      const copy = { lang: 'ja', ...ROOT_COPY_HINT };
+      const offer = ROOT_OFFERS[locale];
 
-      document.documentElement.lang = copy.lang;
-      document.title = copy.title;
-      setMeta('meta[name="description"]', copy.description);
-      setMeta('meta[property="og:title"]', copy.title);
-      setMeta('meta[property="og:description"]', copy.description);
-      setMeta('meta[name="twitter:title"]', copy.title);
-      setMeta('meta[name="twitter:description"]', copy.description);
-      // Everything with a data-text holds the copy of that name; line breaks are kept.
-      document.querySelectorAll('[data-text]').forEach((node) => {
-        node.replaceChildren(...copy[node.dataset.text].split('\n').flatMap((line, i) => (i ? [document.createElement('br'), line] : [line])));
-      });
-      document.querySelectorAll('[data-fact]').forEach((row, i) => {
-        [row.firstElementChild.textContent, row.lastElementChild.textContent] = copy.facts[i];
-      });
-      document.querySelectorAll('[data-alt]').forEach((image) => { image.alt = copy[image.dataset.alt]; });
-      document.querySelectorAll('[data-pick]').forEach((link, i) => {
-        link.href = `./${locale}/courses/${link.dataset.pick}/`;
-        link.lastElementChild.textContent = copy.picks[i];
-      });
-      document.getElementById('rootStart').href = `./${locale}/index.html`;
-      document.getElementById('rootCoursesLink').href = `./${locale}/courses/`;
+      if (offer) {
+        const bar = document.getElementById('rootLanguageOffer');
+        const link = (text, href) => Object.assign(document.createElement('a'), { textContent: text, href, hreflang: offer.lang });
+        bar.lang = offer.lang;
+        bar.append(offer.text, ' ', link(offer.start, `./${locale}/index.html`), ' · ', link(offer.courses, `./${locale}/courses/`));
+        bar.hidden = false;
+        // Changed only when used, so the links search engines follow stay Japanese.
+        document.getElementById('rootStart').addEventListener('click', (event) => { event.currentTarget.href = `./${locale}/index.html`; });
+      }
 
       const promoLink = document.querySelector('a[href*="linguabridge"]');
       promoLink?.addEventListener('click', () => {
@@ -359,7 +179,7 @@
           link_url: promoLink.href,
           placement: 'root_promo',
           outbound: true,
-          locale: copy.lang,
+          locale: offer?.lang ?? copy.lang,
           transport_type: 'beacon',
         });
       });
@@ -370,7 +190,7 @@
             link_url: labLink.href,
             placement: labLink.dataset.labLink,
             outbound: true,
-            locale: copy.lang,
+            locale: offer?.lang ?? copy.lang,
             transport_type: 'beacon',
           });
         });
@@ -399,62 +219,63 @@
 </head>
 <body>
   <header class="siteHeader">
-    <span class="siteBrand" data-text="name">免許コース練習 3Dシミュレーター</span>
+    <span class="siteBrand">免許コース練習 3Dシミュレーター</span>
     <nav><a href="./ja/index.html" hreflang="ja" lang="ja">日本語</a><a href="./en/index.html" hreflang="en" lang="en">English</a><a href="./zh/index.html" hreflang="zh-CN" lang="zh-CN">中文</a></nav>
   </header>
   <main>
+    <p id="rootLanguageOffer" class="languageOffer" hidden></p>
     <section class="opening">
       <div>
-        <h1><span data-text="topic">外免切替・技能試験のコース練習 3D運転シミュレーター</span><span data-text="heading">試験場に行く前に、<br />ひと走り。</span></h1>
-        <p class="lead" data-text="lead">鮫洲・府中・門真・平針など、全国28か所の試験場・免許センター・教習所のコースを、航空写真をもとに3Dにしました。ブラウザで開けば、すぐ運転席です。</p>
-        <p class="actions"><a class="cta" id="rootStart" href="./ja/index.html" data-text="start">乗って出発</a><a class="ghost" id="rootCoursesLink" href="./ja/courses/" data-text="courses">28か所のコースを見る</a></p>
+        <h1><span>外免切替・技能試験のコース練習 3D運転シミュレーター</span><span>試験場に行く前に、<br />ひと走り。</span></h1>
+        <p class="lead">鮫洲・府中・門真・平針など、全国28か所の試験場・免許センター・教習所のコースを、航空写真をもとに3Dにしました。ブラウザで開けば、すぐ運転席です。</p>
+        <p class="actions"><a class="cta" id="rootStart" href="./ja/index.html">乗って出発</a><a class="ghost" id="rootCoursesLink" href="./ja/courses/">28か所のコースを見る</a></p>
       </div>
       <div class="prints">
         <figure class="print">
           <div>
-            <img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E9%83%BD%E9%AE%AB%E6%B4%B2%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="東京都鮫洲運転免許試験場のコースの航空写真。クランクを通るルートを赤ペンで示している" data-alt="mapAlt" width="1200" height="683" fetchpriority="high" />
+            <img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E9%83%BD%E9%AE%AB%E6%B4%B2%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="東京都鮫洲運転免許試験場のコースの航空写真。クランクを通るルートを赤ペンで示している" width="1200" height="683" fetchpriority="high" />
             <svg viewBox="-119 -67.8 238 135.6" aria-hidden="true"><path class="pen" pathLength="1" d="M-52 -43.8Q-42 -43.4 -37.8 -42.8Q-33.5 -42.2 -30.4 -40.8Q-27.4 -39.4 -26.5 -37.2Q-25.6 -35 -25.4 -32.2Q-25.2 -29.5 -24.3 -27.8Q-23.4 -26 -21.2 -25.4Q-19 -24.8 -16.7 -24.7Q-14.4 -24.6 -12.9 -23.5Q-11.4 -22.4 -10.9 -20.2Q-10.4 -18 -10.2 -15.5Q-10 -13 -8.0 -11.1Q-6 -9.2 -2.0 -8.8Q2 -8.4 4.8 -6.7Q7.5 -5 8.2 -2.0Q9 1 9.0 6.5Q9 12 8.8 17.0Q8.6 22 6.3 25.5Q4 29 -1.0 29.7Q-6 30.4 -15.5 30.4Q-25 30.4 -37.5 30.4L-50 30.4"/><path class="penMark" d="M-50-48.5c-6-.8-8.6 2-8 5.200.6 3.600 4 5.200 7.500 4.800 4-.4 6.400-2.600 5.900-5.900-.4-3-3-4.700-6.900-4.500M-45 26.500l-5 3.900 5.200 4.200"/></svg>
           </div>
-          <figcaption data-text="routeNote">赤ペンが今日のルート。東京・鮫洲試験場</figcaption>
+          <figcaption>赤ペンが今日のルート。東京・鮫洲試験場</figcaption>
         </figure>
         <figure class="print is-drive">
-          <img src="./assets/entry-drive.webp" alt="運転シミュレーターの画面。白いセダンがクランクに入るところ" data-alt="driveAlt" width="880" height="660" />
-          <figcaption data-text="driveNote">クランクに入ったところ</figcaption>
+          <img src="./assets/entry-drive.webp" alt="運転シミュレーターの画面。白いセダンがクランクに入るところ" width="880" height="660" />
+          <figcaption>クランクに入ったところ</figcaption>
         </figure>
       </div>
     </section>
 
     <section>
-      <h2 data-text="picksTitle">試験場・免許センターを選ぶ</h2>
+      <h2>試験場・免許センターを選ぶ</h2>
       <ul class="cards">
-        <li><a data-pick="samezu" href="./ja/courses/samezu/"><img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E9%83%BD%E9%AE%AB%E6%B4%B2%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>鮫洲運転免許試験場</span></a></li>
-        <li><a data-pick="fuchu" href="./ja/courses/fuchu/"><img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E5%BA%9C%E4%B8%AD%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>府中運転免許試験場</span></a></li>
-        <li><a data-pick="kadoma" href="./ja/courses/kadoma/"><img src="./assets/maps/%E5%A4%A7%E9%98%AA%E9%96%80%E7%9C%9F%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>門真運転免許試験場</span></a></li>
-        <li><a data-pick="hirabari" href="./ja/courses/hirabari/"><img src="./assets/maps/%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%B8%82%E5%B9%B3%E9%87%9D%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>平針運転免許試験場</span></a></li>
+        <li><a href="./ja/courses/samezu/"><img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E9%83%BD%E9%AE%AB%E6%B4%B2%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>鮫洲運転免許試験場</span></a></li>
+        <li><a href="./ja/courses/fuchu/"><img src="./assets/maps/%E6%9D%B1%E4%BA%AC%E5%BA%9C%E4%B8%AD%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>府中運転免許試験場</span></a></li>
+        <li><a href="./ja/courses/kadoma/"><img src="./assets/maps/%E5%A4%A7%E9%98%AA%E9%96%80%E7%9C%9F%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>門真運転免許試験場</span></a></li>
+        <li><a href="./ja/courses/hirabari/"><img src="./assets/maps/%E6%84%9B%E7%9F%A5%E7%9C%8C%E5%90%8D%E5%8F%A4%E5%B1%8B%E5%B8%82%E5%B9%B3%E9%87%9D%E9%81%8B%E8%BB%A2%E5%85%8D%E8%A8%B1%E8%A9%A6%E9%A8%93%E5%A0%B4.thumb.webp" alt="" width="1200" height="683" loading="lazy" decoding="async" /><span>平針運転免許試験場</span></a></li>
       </ul>
     </section>
 
     <section>
-      <h2 data-text="factsTitle">できること</h2>
+      <h2>できること</h2>
       <dl class="facts">
-        <div data-fact><dt>コース</dt><dd>北海道から沖縄まで28か所。S字もクランクも元の場所に</dd></div>
-        <div data-fact><dt>車種</dt><dd>四輪とバイク。一本橋は試験と同じ幅30cm</dd></div>
-        <div data-fact><dt>ルート作り</dt><dd>当たったコースを指でなぞって描く。信号、坂道、踏切も置ける</dd></div>
-        <div data-fact><dt>みんなと</dt><dd>描いたコースを公開。人のコースを走って、直して、いいね</dd></div>
-        <div data-fact><dt>料金</dt><dd>無料。登録もダウンロードも時間制限もなし</dd></div>
-        <div data-fact><dt>機種</dt><dd>スマホは横向き、PCはキーボードかゲームパッドで</dd></div>
+        <div><dt>コース</dt><dd>北海道から沖縄まで28か所。S字もクランクも元の場所に</dd></div>
+        <div><dt>車種</dt><dd>四輪とバイク。一本橋は試験と同じ幅30cm</dd></div>
+        <div><dt>ルート作り</dt><dd>当たったコースを指でなぞって描く。信号、坂道、踏切も置ける</dd></div>
+        <div><dt>みんなと</dt><dd>描いたコースを公開。人のコースを走って、直して、いいね</dd></div>
+        <div><dt>料金</dt><dd>無料。登録もダウンロードも時間制限もなし</dd></div>
+        <div><dt>機種</dt><dd>スマホは横向き、PCはキーボードかゲームパッドで</dd></div>
       </dl>
     </section>
 
     <section>
-      <h2 data-text="moreTitle">つくっている人</h2>
+      <h2>つくっている人</h2>
       <div class="maker">
         <a href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_logo"><img src="./assets/logos/lazydoglablogo.png" alt="LazyDogLab" /></a>
         <div>
-          <p><span data-text="lab">LazyDogLab という小さな工房で、個人でつくっています。</span> <a href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_card" data-text="labLink">ほかの作品を見る</a></p>
-          <p><span data-text="bridge">翻訳・返信・語学学習に使えるブラウザ拡張 Linguabridge もあります。</span> <a href="https://linguabridge.lazydoglab.com/" target="_blank" rel="noopener noreferrer" data-text="bridgeLink">Linguabridge を見る</a></p>
-          <p data-text="contact">コースの追加や不具合は、お気軽にどうぞ。</p>
-          <p><span data-text="email">メール</span>: <a href="mailto:jiu.yun@foxmail.com">jiu.yun@foxmail.com</a><br /><span data-text="wechat">WeChat</span>: <button id="rootWechatCopyBtn" class="copyId" type="button" data-copy-state="idle">JIUYUNJIUYUN</button> <span id="rootWechatCopyHint" data-text="copyHint" aria-live="polite">クリックでコピー</span></p>
+          <p><span>LazyDogLab という小さな工房で、個人でつくっています。</span> <a href="https://lazydoglab.com/" target="_blank" rel="noopener" data-lab-link="root_card">ほかの作品を見る</a></p>
+          <p><span>翻訳・返信・語学学習に使えるブラウザ拡張 Linguabridge もあります。</span> <a href="https://linguabridge.lazydoglab.com/" target="_blank" rel="noopener noreferrer">Linguabridge を見る</a></p>
+          <p>コースの追加や不具合は、お気軽にどうぞ。</p>
+          <p><span>メール</span>: <a href="mailto:jiu.yun@foxmail.com">jiu.yun@foxmail.com</a><br /><span>WeChat</span>: <button id="rootWechatCopyBtn" class="copyId" type="button" data-copy-state="idle">JIUYUNJIUYUN</button> <span id="rootWechatCopyHint" aria-live="polite">クリックでコピー</span></p>
         </div>
       </div>
     </section>

@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // The site's former addresses. Unpublished drafts live in this browser under the old address, so keep those visitors there.
+    if (/^drive-sim-web\.(web\.app|firebaseapp\.com)$/.test(location.hostname)) {
+      let hasDraft = false;
+      try { hasDraft = Object.keys(localStorage).some((key) => key.startsWith('driveSimCourseDraftV1:')); } catch { /* storage is off */ }
+      if (!hasDraft) location.replace('https://drive.lazydoglab.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#fcfdf9" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -67,7 +75,7 @@
       <button class="quickViewBtn" data-view-target="orbit" type="button" data-i18n="quick.orbit">Free</button>
     </div>
     <div class="panel">
-      <h1 data-i18n="hero.title">Driving Test Center 3D Driving Simulator</h1>
+      <h1 data-i18n="hero.title">Japan Driving Test Center 3D Simulator</h1>
       <p data-i18n="hero.description">Choose a map, or upload a top-down map image, use it as the ground texture, and drive directly in the browser.</p>
       <div class="tips">
         <strong data-i18n="tips.title">Control Guide:</strong>

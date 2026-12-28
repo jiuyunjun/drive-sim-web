@@ -199,6 +199,17 @@ const localize = (course, lang) => ({ ...course, name: names[lang].get(course.id
 const driveUrl = (lang, course, vehicle = '') => `/${lang}/index.html?map=${encodeURIComponent(course.id)}${vehicle ? `&amp;vehicle=${vehicle}` : ''}`;
 const alternates = (slug) => LANGS.map((lang) => [HTML_LANG[lang], SITE + pageUrl(lang, slug)]).concat([['x-default', SITE + pageUrl('ja', slug)]]);
 
+// Same as in the hand-written pages.
+const FORMER_ADDRESS = `  <script>
+    // The site's former addresses. Unpublished drafts live in this browser under the old address, so keep those visitors there.
+    if (/^drive-sim-web\\.(web\\.app|firebaseapp\\.com)$/.test(location.hostname)) {
+      let hasDraft = false;
+      try { hasDraft = Object.keys(localStorage).some((key) => key.startsWith('driveSimCourseDraftV1:')); } catch { /* storage is off */ }
+      if (!hasDraft) location.replace('https://drive.lazydoglab.com' + location.pathname + location.search + location.hash);
+    }
+  </script>
+`;
+
 function layout(lang, slug, { title, description, image, breadcrumb, structured, body }) {
   const copy = COPY[lang];
   const url = SITE + pageUrl(lang, slug);
@@ -211,7 +222,7 @@ function layout(lang, slug, { title, description, image, breadcrumb, structured,
 <html lang="${HTML_LANG[lang]}">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+${FORMER_ADDRESS}  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#fcfdf9" />
   <title>${escape(title)}</title>
   <meta name="description" content="${escape(description)}" />
