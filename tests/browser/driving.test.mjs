@@ -92,8 +92,9 @@ test('high walls and hedges stop vehicles, but not where the corner is rounded o
 });
 
 test('a level crossing holds vehicles until it opens', async () => {
-  // Offset so that the arms are already down, for another ten or so simulated seconds.
-  const { page, context, errors } = await drive({ route: [[-50, 0], [0, 0]], objects: [{ type: 'railway', x: -30, z: 0, r: EAST, len: 40, width: 7, open: 5, closed: 18, offset: 11 }] });
+  // Offset so that the arms are already down, for another seven or so simulated seconds: long enough to
+  // arrive while they are down, short enough for the slow frames on CI.
+  const { page, context, errors } = await drive({ route: [[-50, 0], [0, 0]], objects: [{ type: 'railway', x: -30, z: 0, r: EAST, len: 40, width: 7, open: 5, closed: 18, offset: 15 }] });
   const speed = async () => Number(await page.locator('#speed').textContent());
   await holding(page, 'w', async () => {
     await until(async () => await speed() > 12, 'gets going');
