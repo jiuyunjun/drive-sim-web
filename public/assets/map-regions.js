@@ -53,7 +53,6 @@ export const MAP_PLACES = Object.freeze({
   徳島県免許センター: { slug: 'tokushima', prefecture: 'tokushima' },
   大阪光明池運転免許試験場: { slug: 'komyoike', prefecture: 'osaka' },
   福岡県自動車運転免許試験場: { slug: 'fukuoka', prefecture: 'fukuoka' },
-  岐阜県長良川自動車運転免許試験場: { slug: 'gifu-nagaragawa', prefecture: 'gifu' },
   京都府自動車運転免許試験場: { slug: 'kyoto', prefecture: 'kyoto' },
   宮城県警察運転免許センター: { slug: 'miyagi', prefecture: 'miyagi' },
   愛知県名古屋市平針運転免許試験場: { slug: 'hirabari', prefecture: 'aichi' },
@@ -64,6 +63,14 @@ export const MAP_PLACES = Object.freeze({
   新潟県運転免許センター長岡支所: { slug: 'nagaoka', prefecture: 'niigata' },
   東三河運転免許センター: { slug: 'higashi-mikawa', prefecture: 'aichi' },
 });
+
+// Maps that turned out to show the same place as another one. Old links and saved settings
+// that name them open the other; their pages are redirected in firebase.json.
+export const MERGED_MAPS = Object.freeze({
+  岐阜県長良川自動車運転免許試験場: '岐阜市三田洞',
+});
+
+export const currentMapId = (id) => (Object.hasOwn(MERGED_MAPS, id) ? MERGED_MAPS[id] : id);
 
 const plain = (value) => String(value).normalize('NFKC').toLowerCase();
 

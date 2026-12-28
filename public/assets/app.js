@@ -15,6 +15,7 @@ import { createScenery } from './scenery.js';
 import { createGroundTiles } from './ground-tiles.js';
 import { createGamepad } from './gamepad.js';
 import { createCourseMode } from './course-mode.js';
+import { currentMapId } from './map-regions.js';
 
 applyPageTranslations(document);
 setupDrivingLayout();
@@ -2926,6 +2927,7 @@ async function loadMapCatalog() {
     throw new Error('No maps declared in maps/index.json');
   }
 
+  state.selectedMapId = currentMapId(state.selectedMapId);
   if (!availableMaps.includes(state.selectedMapId)) {
     state.selectedMapId = availableMaps[0];
   }
@@ -3235,7 +3237,7 @@ async function initializeMaps() {
       return;
     }
     // Course links on the page use ?map=<name> to open a specific built-in map.
-    const requestedMapId = new URLSearchParams(window.location.search).get('map');
+    const requestedMapId = currentMapId(new URLSearchParams(window.location.search).get('map'));
     const isLinked = requestedMapId !== null && availableMaps.includes(requestedMapId);
     if (isLinked) {
       state.selectedMapId = requestedMapId;

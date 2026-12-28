@@ -17,6 +17,13 @@
       "**/node_modules/**",
       "assets/maps/*.jpg"
     ],
+    "redirects": [
+      {
+        "regex": "^/(ja|en|zh)/courses/gifu-nagaragawa(/.*)?$",
+        "destination": "/:1/courses/gifu-mitahora/",
+        "type": 301
+      }
+    ],
     "headers": [
       {
         "source": "/sw.js",

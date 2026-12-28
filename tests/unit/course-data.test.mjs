@@ -4,7 +4,7 @@ import {
   parseCourse, routeLength, sampleRoute, sanitizeCourse, scaleCourse, signalPhase, simplifyStroke, wallBox,
 } from '../../public/assets/course-data.js';
 import { readFileSync } from 'node:fs';
-import { MAP_PLACES, PREFECTURES, REGIONS, filterMaps } from '../../public/assets/map-regions.js';
+import { MAP_PLACES, PREFECTURES, REGIONS, MERGED_MAPS, currentMapId, filterMaps } from '../../public/assets/map-regions.js';
 import { selectTiles, tileRect } from '../../public/assets/ground-tiles.js';
 
 const near = (a, b, tolerance = 0.05) => assert.ok(Math.abs(a - b) <= tolerance, `${a} is not within ${tolerance} of ${b}`);
@@ -182,6 +182,8 @@ assert.equal(filterMaps(maps, { prefecture: 'tokyo' }).length, 2);
 for (const query of ['samezu', '鮫洲', 'tokyo samezu']) assert.deepEqual(filterMaps(maps, { query }), ['東京都鮫洲運転免許試験場'], query);
 assert.equal(filterMaps(maps, { query: '关东' }).length, 7);
 assert.equal(filterMaps(maps, { query: 'xyz' }).length, 0);
+for (const [from, to] of Object.entries(MERGED_MAPS)) assert.ok(!maps.includes(from) && maps.includes(to) && currentMapId(from) === to);
+assert.equal(currentMapId(null), null);
 
 // Map tiles
 const meta = { width: 8192, height: 4665, size: 1024, gutter: 8 };
