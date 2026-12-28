@@ -107,6 +107,31 @@ test('a level crossing holds vehicles until it opens', async () => {
   await context.close();
 });
 
+test('a shared course drawn at another map scale is fitted to the map', async () => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.route(/googletagmanager/, (route) => route.abort());
+  // Stands in for the sharing backend. The map is 238 m wide; this was drawn when it was twice that.
+  const data = JSON.stringify({ v: 1, mapId: SAMEZU, mapWidth: 476, route: [[-100, 0], [100, 0]], objects: [] });
+  const text = (stringValue) => ({ stringValue }), now = '2026-12-01T00:00:00.000000Z';
+  await page.route(/firestore\.googleapis\.com.*:batchGet/, (route) => route.fulfill({ json: [{
+    found: {
+      name: route.request().postDataJSON().documents[0], createTime: now, updateTime: now,
+      fields: { name: text('old scale'), author: text(''), message: text(''), mapId: text(SAMEZU), data: text(data), parentId: text(''), rootId: text('old'), uid: text('u'), likes: { integerValue: '0' }, flags: { integerValue: '0' }, createdAt: { timestampValue: now } },
+    },
+    readTime: now,
+  }] }));
+  await page.goto(`${server.url}/zh/index.html?course=old`);
+  await page.locator('#courseHud strong', { hasText: 'old scale' }).waitFor({ timeout: 180000 });
+  assert.equal(await page.locator('#mapScaleValue').textContent(), '238 m');
+  const { x, z } = await position(page);
+  assert.ok(Math.abs(x + 50) < 3 && Math.abs(z) < 1, `starts where the route does on the map, at ${x}, ${z}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the motorcycle hides the car, shadow included', async () => {
   const { page, context, errors } = await openSimulator(browser, server, { query: '&vehicle=motorcycle' });
   assert.equal(await page.locator('#vehicleType').evaluate((select) => select.value), 'motorcycle');

@@ -3187,7 +3187,6 @@ courseMode = createCourseMode(THREE, mergeGeometries, {
   mapLabel: getMapLabel,
   thumbnailUrl: (mapId) => new URL(`${encodeURIComponent(mapId)}.thumb.webp`, MAPS_BASE_URL).href,
   loadMap: (mapId) => (availableMaps.includes(mapId) ? loadBuiltInMap(mapId, true, 'course') : Promise.resolve()),
-  setMapWidth: updateMapWidth,
   getVehicle: () => ({ x: car.position.x, z: car.position.z, heading: state.heading, speed: state.speed, type: state.vehicleType }),
   setVehicle(pose, speed) {
     car.position.set(pose.x, car.position.y, pose.z);

@@ -23,7 +23,7 @@ const TYRES = {
 
 // host: what the simulator lends to courses.
 //   scene, getMap(), getVehicle(), setVehicle(pose, speed), setStartPose(pose), resetVehicle(),
-//   loadMap(id), setMapWidth(width), mapLabel(id), mapIds(), thumbnailUrl(id), pause(), closeMenu(),
+//   loadMap(id), mapLabel(id), mapIds(), thumbnailUrl(id), pause(), closeMenu(),
 //   setGround({ y, pitch, roll }), setCeiling(height), onBump(), onBell(isHigh, loudness), copyText(text), track(name, params), and the elements hudParent, menuParent, quickParent
 export function createCourseMode(THREE, mergeGeometries, host) {
   const objects = createCourseObjects(THREE, mergeGeometries);
@@ -93,11 +93,11 @@ export function createCourseMode(THREE, mergeGeometries, host) {
 
   /* ---------- Community courses ---------- */
 
+  // The map keeps its own scale and the course is fitted to it: a course may have been drawn
+  // before the scale of its map was corrected.
   async function showMapOf(item) {
     if (host.getMap().id !== item.course.mapId) await host.loadMap(item.course.mapId);
-    if (host.getMap().id !== item.course.mapId) return false;
-    host.setMapWidth(item.course.mapWidth);
-    return true;
+    return host.getMap().id === item.course.mapId;
   }
 
   async function driveShared(item) {
