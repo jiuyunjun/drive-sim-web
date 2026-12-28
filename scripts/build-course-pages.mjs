@@ -195,7 +195,9 @@ ${reports.map((report) => `        <li>
 }
 
 const pageUrl = (lang, slug = '') => `/${lang}/courses/${slug ? `${slug}/` : ''}`;
-const localize = (course, lang) => ({ ...course, name: names[lang].get(course.id), ja: course.id });
+// Ids stay as they are, because shared courses and old links use them; names can be corrected.
+// `ja` goes inside brackets in the other languages, so it leaves out its own.
+const localize = (course, lang) => ({ ...course, name: names[lang].get(course.id), ja: names.ja.get(course.id).replace(/（.*?）/g, '') });
 const driveUrl = (lang, course, vehicle = '') => `/${lang}/index.html?map=${encodeURIComponent(course.id)}${vehicle ? `&amp;vehicle=${vehicle}` : ''}`;
 const alternates = (slug) => LANGS.map((lang) => [HTML_LANG[lang], SITE + pageUrl(lang, slug)]).concat([['x-default', SITE + pageUrl('ja', slug)]]);
 
