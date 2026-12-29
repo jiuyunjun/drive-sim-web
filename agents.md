@@ -65,6 +65,7 @@ http://localhost:8000/
 - `public/assets/corolla-body.js`：轿车外壳由连续曲面函数切片生成，相邻部件共用边界；改线条请改曲面函数，不要单独挪部件
 - 坡道和一本桥只是给物件加高度函数（`course-data.js` 的 `groundHeight`），路线数据仍是平面坐标
 - `tests/`：改动后运行 `npm test`；动到界面或驾驶逻辑再运行 `npm run test:browser`（首次先 `npm ci` 和 `npx playwright install chromium`）
+- `public/assets/rewind.js`：快退 3 秒的行驶记录，只计车在动的时间；重置、换地图、改比例和点小地图移动时清空
 - `public/assets/analytics.js`：Google Analytics 用的平台判断和行驶计量；比较地图使用量看 `map_drive`（开出 5 米才算），不要看 `select_map`（打开网页也会触发）；不发送访客上传的文件名
 - `public/sw.js`：新增或删除 `assets/` 下的脚本、样式时，同步更新缓存清单并递增版本号
 - `public/assets/maps/`：内置地图资源与同名 JSON 配置

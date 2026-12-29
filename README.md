@@ -26,7 +26,7 @@ A browser-based 3D driving simulator for practicing Japanese driving test course
 - **Test-day stories**: which test center, exam type and route people were given, and how it went
 - **Tiled maps**: a small overview loads first, then full-resolution tiles only around the vehicle
 - **Graphics quality** presets (Low / Medium / High / Auto) and time of day (day / sunset / night with headlights)
-- **Gamepad support**: left stick steers, RT / LT throttle and brake, A reverses, LB / RB signals, Y view, Start resets
+- **Gamepad support**: left stick steers, RT / LT throttle and brake, A reverses, LB / RB signals, Y view, B goes back 3 seconds, Start resets
 - **Trilingual UI**: 中文 / English / 日本語, with the browser language offered on the front page
 - All settings persist in the browser's local storage
 
@@ -38,6 +38,7 @@ A browser-based 3D driving simulator for practicing Japanese driving test course
 | Space | Brake |
 | Q / E | Left / right turn signal |
 | V | Cycle camera views |
+| R | Go back 3 seconds of driving (press again for more) |
 | O | Reset vehicle |
 
 ### Running locally
@@ -142,7 +143,7 @@ The course map images in `public/assets/maps/` are based on publicly available c
 - **考后吐槽**：在哪个考场、考什么、抽到哪条路线、现场怎么样
 - **地图分块加载**：先加载小尺寸全图，再只加载车辆附近的高清切块
 - **画质档位**：低 / 中 / 高 / 自动，时段可选白天 / 傍晚 / 夜间（自动开车灯）
-- **手柄支持**：左摇杆转向，RT / LT 油门与刹车，A 倒车，LB / RB 转向灯，Y 切换视角，Start 重置
+- **手柄支持**：左摇杆转向，RT / LT 油门与刹车，A 倒车，LB / RB 转向灯，Y 切换视角，B 快退 3 秒，Start 重置
 - **三语界面**：中文 / English / 日本語，首页按浏览器语言提示入口
 - 所有设置自动保存在浏览器本地
 
@@ -154,6 +155,7 @@ The course map images in `public/assets/maps/` are based on publicly available c
 | 空格 | 刹车 |
 | Q / E | 左 / 右转向灯 |
 | V | 切换视角 |
+| R | 快退 3 秒（只算行驶时间，可连按） |
 | O | 重置车辆 |
 
 ### 本地运行

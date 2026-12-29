@@ -132,6 +132,26 @@ test('a shared course drawn at another map scale is fitted to the map', async ()
   await context.close();
 });
 
+test('going back undoes the last seconds of driving, knocked-over cones included', async () => {
+  const { page, context, errors } = await drive({ route: [[-60, 0], [60, 0]], objects: [{ type: 'cone', x: -52, z: 0 }] });
+  await until(async () => (await position(page)).x < -55, 'it stands at the start of the route');
+  const start = await position(page);
+  await holding(page, 'w', () => until(past(page, 'x', -40), 'drives through the cone'));
+  await holding(page, ' ', () => until(async () => Number(await page.locator('#speed').textContent()) === 0, 'it stops'));
+  const stopped = await position(page);
+  await page.locator('#rewindBtn').click();
+  await until(async () => (await position(page)).x < stopped.x - 1, 'the button goes back');
+  const back = await position(page);
+  assert.ok(back.x >= start.x - 0.2, 'not past where it set off');
+  assert.equal(Number(await page.locator('#speed').textContent()), 0);
+  // Pressing again goes further back, but never past the start.
+  for (let i = 0; i < 6; i += 1) await page.keyboard.press('r');
+  await until(async () => Math.abs((await position(page)).x - start.x) < 0.3, 'back at the start');
+  await holding(page, 'w', () => until(past(page, 'x', start.x + 2), 'it drives on'));
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('the motorcycle hides the car, shadow included', async () => {
   const { page, context, errors } = await openSimulator(browser, server, { query: '&vehicle=motorcycle' });
   assert.equal(await page.locator('#vehicleType').evaluate((select) => select.value), 'motorcycle');

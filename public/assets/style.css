@@ -2184,16 +2184,17 @@ button:focus-visible, summary:focus-visible, select:focus-visible, #miniMap:focu
   #ui.collapsed #collapsedQuickActions .quickViewBtn { display: none; }
   #ui.collapsed #uiToggle,
   #ui.collapsed #collapsedQuickActions .cycleView,
-  #ui.collapsed #collapsedQuickActions .quickReset {
+  #ui.collapsed #collapsedQuickActions .quickRewind, #ui.collapsed #collapsedQuickActions .quickReset {
     display: grid; place-items: center; width: 42px; height: 42px; min-height: 42px; padding: 0;
     border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-over-scene); box-shadow: none; font-size: 0;
   }
-  #ui.collapsed #uiToggle::before, .cycleView::before, .quickReset::before {
+  #ui.collapsed #uiToggle::before, .cycleView::before, .quickRewind::before, .quickReset::before {
     content: ""; width: 21px; height: 21px; background: var(--ink-soft);
     -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat;
   }
   #uiToggle { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 6.5h16M4 12h16M4 17.5h16'/%3E%3C/svg%3E"); }
   .cycleView { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M3 8h11v9H3zM14 11l6-3v9l-6-3'/%3E%3C/svg%3E"); }
+  .quickRewind { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000' stroke='%23000' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M11.5 6v12L3 12zM21 6v12l-8.5-6z'/%3E%3C/svg%3E"); }
   .quickReset { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5v5h5M5.6 10a7.5 7.5 0 1 1-.9 5'/%3E%3C/svg%3E"); }
   #ui.collapsed #courseHud { flex: 0 1 auto; }
   #ui.collapsed { flex-wrap: nowrap; }
@@ -2381,8 +2382,8 @@ body.mobile-portrait #rotateOverlay { background: #1c2c2480; }
   .mobileThrottleLeverTrack { background: var(--paper-shade); box-shadow: inset 0 0 0 1px var(--rule); }
   .mobileThrottleLeverFill { background: #8cc39c; }
   .mobileThrottleLeverKnob { background: var(--green); box-shadow: 0 0 0 2px #fff; }
-  #ui.collapsed #uiToggle, #ui.collapsed #collapsedQuickActions .cycleView, #ui.collapsed #collapsedQuickActions .quickReset { background: #fcfdf9d9; border-color: var(--rule-strong); border-radius: 8px; box-shadow: 0 1px 4px #14281e55; }
-  #ui.collapsed #uiToggle::before, .cycleView::before, .quickReset::before { background: var(--ink); }
+  #ui.collapsed #uiToggle, #ui.collapsed #collapsedQuickActions .cycleView, #ui.collapsed #collapsedQuickActions .quickRewind, #ui.collapsed #collapsedQuickActions .quickReset { background: #fcfdf9d9; border-color: var(--rule-strong); border-radius: 8px; box-shadow: 0 1px 4px #14281e55; }
+  #ui.collapsed #uiToggle::before, .cycleView::before, .quickRewind::before, .quickReset::before { background: var(--ink); }
   #ui.collapsed #collapsedQuickActions { background: none; border: 0; box-shadow: none; }
 
   /* The card fills a sideways screen: the print on the left, the form on the right. */

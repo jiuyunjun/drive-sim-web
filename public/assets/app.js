@@ -14,6 +14,7 @@ import { createSky, DAYLIGHT, SKY_HORIZON_COLOR } from './sky.js';
 import { createScenery } from './scenery.js';
 import { createGroundTiles } from './ground-tiles.js';
 import { createGamepad } from './gamepad.js';
+import { createRewind } from './rewind.js';
 import { createCourseMode } from './course-mode.js';
 import { currentMapId } from './map-regions.js';
 
@@ -121,6 +122,7 @@ const groundTiles = createGroundTiles(THREE, renderer, {
 });
 scene.add(groundTiles.group);
 const gamepad = createGamepad(navigator);
+const rewind = createRewind();
 
 const speedVignetteEl = document.getElementById('speedVignette');
 const speedBlurEl = document.getElementById('speedBlur');
@@ -653,6 +655,7 @@ function updateGroundGeometry(widthMeters) {
   groundSize.height = widthMeters * groundAspect;
 
   if (!groundMesh) return;
+  rewind.clear();
 
   if (previousWidth > 0 && previousHeight > 0) {
     const scaleX = groundSize.width / previousWidth;
@@ -985,6 +988,7 @@ firstRunHintCloseEl?.addEventListener('click', dismissFirstRunHint);
 
 function handleDiscreteControlAction(action) {
   if (action === 'reset') resetCar();
+  if (action === 'rewind') rewindCar();
   if (action === 'view') toggleView();
   if (action === 'signal-left') setTurnSignal('left');
   if (action === 'signal-right') setTurnSignal('right');
@@ -1004,6 +1008,7 @@ window.addEventListener('keydown', (event) => {
   activateKey(key);
   if (event.repeat) return;
   if (key === 'o') resetCar();
+  if (key === 'r') rewindCar();
   if (key === 'v') toggleView();
   if (key === 'q') setTurnSignal('left');
   if (key === 'e') setTurnSignal('right');
@@ -1776,6 +1781,7 @@ function toggleView() {
 }
 
 function placeCarAtStart() {
+  rewind.clear();
   const pose = state.courseStartPose ?? state.startPose;
   car.position.set(pose.x, 0, pose.z);
   state.heading = pose.heading;
@@ -1887,6 +1893,21 @@ function teleportCarTo(x, z) {
     camera.position.copy(pose.position);
     camera.lookAt(pose.lookTarget);
   }
+}
+
+// Back to where the vehicle was three seconds of driving ago, standing still.
+function rewindCar() {
+  const past = rewind.back();
+  if (!past) return;
+  state.heading = past.heading;
+  teleportCarTo(past.x, past.z);
+  // The wheel stays as it was turned: a tight corner can be picked up half-way.
+  state.steeringWheelAngle = past.steeringWheelAngle;
+  if (!state.touchSteerActive) state.touchSteerTargetAngle = past.steeringWheelAngle;
+  courseMode.rewindTo(past.course);
+  Object.assign(state.ground, state.groundTarget);
+  applyGround(0);
+  shadowMapDirty = true;
 }
 
 function resetCar() {
@@ -2515,6 +2536,7 @@ function handleMiniMapClick(event) {
   const normalizedY = (event.clientY - rect.top) / rect.height;
   const worldX = miniMapViewport.centerX + (normalizedX - 0.5) * miniMapViewport.halfWidth * 2;
   const worldZ = miniMapViewport.centerZ + (normalizedY - 0.5) * miniMapViewport.halfHeight * 2;
+  rewind.clear();
   teleportCarTo(worldX, worldZ);
 }
 
@@ -2618,6 +2640,7 @@ window.addEventListener('keydown', (event) => {
 
 document.getElementById('viewBtn').addEventListener('click', toggleView);
 document.getElementById('resetBtn').addEventListener('click', resetCar);
+document.getElementById('rewindBtn').addEventListener('click', rewindCar);
 setSpawnBtnEl.addEventListener('click', () => {
   const pose = { x: car.position.x, z: car.position.z, heading: state.heading };
   if (state.courseStartPose) state.courseStartPose = pose;
@@ -3315,6 +3338,13 @@ function animate() {
   driveMeter.step(state.speed, dt);
   if (courseMode.step(dt, poseBefore)) shadowMapDirty = true;
   applyGround(dt);
+  if (dt > 0) {
+    const isMoving = Math.hypot(car.position.x - poseBefore.x, car.position.z - poseBefore.z) > 0.05 * dt;
+    rewind.record(dt, isMoving, () => ({
+      x: car.position.x, z: car.position.z, heading: state.heading,
+      steeringWheelAngle: state.steeringWheelAngle, course: courseMode.snapshot(),
+    }));
+  }
   updateTurnSignal(dt);
   updateEngineAudio();
   if (!paused && isTouchPerf && document.hasFocus()) haptics.road(state.speed);

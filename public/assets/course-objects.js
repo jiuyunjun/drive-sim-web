@@ -362,10 +362,11 @@ export function createCourseObjects(THREE, mergeGeometries) {
       entry.push = { x: dirX * slide, z: dirZ * slide, fromX: entry.root.position.x, fromZ: entry.root.position.z, y: entry.root.position.y, axis: new THREE.Vector3(dirZ, 0, -dirX) };
       falling.add(entry);
     },
-    standUp() {
-      falling.clear();
+    // Everything that was knocked over, except what is in `except`.
+    standUp(except = []) {
       entries.forEach((entry) => {
-        if (!entry.knocked) return;
+        if (!entry.knocked || except.includes(entry)) return;
+        falling.delete(entry);
         entry.knocked = false;
         entry.fall = 0;
         entry.root.position.set(entry.object.x, entry.level, entry.object.z);

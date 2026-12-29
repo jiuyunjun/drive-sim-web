@@ -154,6 +154,21 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     syncHud();
   }
 
+  // What to remember to be able to come back to this moment of the drive.
+  const snapshot = () => (active ? { active, routeIndex, level, knocked: objects.entries.filter((item) => item.knocked) } : null);
+
+  // The vehicle was put back where it was when `past` was taken.
+  function rewindTo(past) {
+    if (!active || past?.active !== active) return;
+    objects.standUp(past.knocked);
+    lastSeen = null;
+    ({ routeIndex, level } = past);
+    objects.setProgress(routeIndex);
+    const vehicle = host.getVehicle();
+    settleOnGround(vehicle, vehicle);
+    updateHud();
+  }
+
   // Started or teleported part-way along: pick the route up there instead of at its start.
   function joinRoute({ x, z }) {
     const { index, distance } = nearestSample(objects.samples, x, z);
@@ -327,6 +342,8 @@ export function createCourseMode(THREE, mergeGeometries, host) {
     editor,
     step,
     restart,
+    snapshot,
+    rewindTo,
     driveShared,
     openReports: community.openReports,
     fetchShared: community.fetchShared,

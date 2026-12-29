@@ -22,7 +22,7 @@ test('maps are found by prefecture and by name', async () => {
 
 test('phone: slim controls while driving, dialogs stay above fullscreen', async () => {
   const { page, context, errors } = await openSimulator(browser, server, { isPhone: true });
-  const share = await page.evaluate(() => ['#uiToggle', '.cycleView', '.quickReset'].reduce((sum, selector) => {
+  const share = await page.evaluate(() => ['#uiToggle', '.cycleView', '.quickRewind', '.quickReset'].reduce((sum, selector) => {
     const { width, height } = document.querySelector(selector).getBoundingClientRect();
     return sum + width * height;
   }, 0) / (innerWidth * innerHeight));

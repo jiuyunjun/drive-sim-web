@@ -1,7 +1,7 @@
 // Standard-layout gamepads: left stick steers, RT / LT are analogue throttle and brake.
 const DEADZONE = 0.12;
 const REVERSE_BUTTON = 0;
-const ACTION_BUTTONS = { 3: 'view', 4: 'signal-left', 5: 'signal-right', 9: 'reset' };
+const ACTION_BUTTONS = { 1: 'rewind', 3: 'view', 4: 'signal-left', 5: 'signal-right', 9: 'reset' };
 
 export function createGamepad(device) {
   const held = new Set();
