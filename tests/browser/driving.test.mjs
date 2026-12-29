@@ -126,8 +126,8 @@ test('a shared course drawn at another map scale is fitted to the map', async ()
   await page.goto(`${server.url}/zh/index.html?course=old`);
   await page.locator('#courseHud strong', { hasText: 'old scale' }).waitFor({ timeout: 180000 });
   assert.equal(await page.locator('#mapScaleValue').textContent(), '238 m');
-  const { x, z } = await position(page);
-  assert.ok(Math.abs(x + 50) < 3 && Math.abs(z) < 1, `starts where the route does on the map, at ${x}, ${z}`);
+  // The readout follows with the next frame, which takes a while without a graphics card.
+  await until(async () => { const { x, z } = await position(page); return Math.abs(x + 50) < 3 && Math.abs(z) < 1; }, 'starts where the route does on the map');
   assert.deepEqual(errors, []);
   await context.close();
 });
