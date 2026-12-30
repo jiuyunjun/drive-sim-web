@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createMapPicker, createSegments } from './map-picker.js';
+import { askForMap, createMapPicker, createSegments, wasPicked } from './map-picker.js';
 import { applyPageTranslations, t } from './i18n.js';
 import { buildCar } from './car-model.js';
 import { collectBoundaries, mergeStaticMeshes } from './mesh-merge.js';
@@ -346,6 +346,8 @@ function flushPlaytimeAnalytics(reason) {
     });
     playtimeAnalytics.pendingMapMs -= mapSeconds * 1000;
   }
+  // Time spent choosing the first map belongs to no map.
+  if (!playtimeAnalytics.currentMapId) playtimeAnalytics.pendingMapMs = 0;
 }
 
 function startPlaytimeHeartbeat() {
@@ -2951,12 +2953,14 @@ async function loadMapCatalog() {
   }
 
   state.selectedMapId = currentMapId(state.selectedMapId);
-  if (!availableMaps.includes(state.selectedMapId)) {
+  const isSavedCustomMap = state.selectedMapId === 'custom' && state.mapImageDataUrl;
+  if (!isSavedCustomMap && !availableMaps.includes(state.selectedMapId)) {
     state.selectedMapId = availableMaps[0];
   }
 }
 
-// `trigger` says who asked for the map: the menu, a course, a link, or nobody (auto).
+// `trigger` says who asked for the map: the choice on arrival (start), the menu, a course,
+// a link, a page reload, or nobody (auto).
 async function loadBuiltInMap(mapId, shouldReset = true, trigger = 'menu') {
   flushPlaytimeAnalytics('map_change');
   const resolvedMapId = availableMaps.includes(mapId) ? mapId : availableMaps[0];
@@ -3023,6 +3027,10 @@ function handleMapUpload(file) {
 document.getElementById('mapInput').addEventListener('change', (event) => {
   const file = event.target.files?.[0];
   if (file) handleMapUpload(file);
+});
+// Backing out of the file dialog on arrival leaves no map at all: ask again.
+document.getElementById('mapInput').addEventListener('cancel', () => {
+  if (!playtimeAnalytics.currentMapId) void startWithChosenMap();
 });
 
 mapPresetEl?.addEventListener('change', () => {
@@ -3248,6 +3256,30 @@ setUiCollapsed(isMobileLikeDevice() ? true : Boolean(persistedSettings?.uiCollap
 beginPlaytimeTracking();
 startPlaytimeHeartbeat();
 
+function openSavedCustomMap() {
+  state.selectedMapId = 'custom';
+  syncPlaytimeMapContext();
+  syncMapPresetControl('custom');
+  return applyMapSource(state.mapImageDataUrl, false);
+}
+
+// Opening some map unasked made the first one in the list look like the most popular,
+// so visitors who did not come for a particular map say which one they want.
+async function startWithChosenMap() {
+  syncMapPresetControl('');
+  const mapId = await askForMap({ ids: availableMaps, label: getMapLabel });
+  if (mapId !== 'custom') await loadBuiltInMap(mapId ?? availableMaps[0], false, mapId ? 'start' : 'auto');
+  else if (state.mapImageDataUrl) await openSavedCustomMap();
+  else document.getElementById('mapInput').click();
+  showFirstRunHintOnce();
+}
+
+// Reloading the page, which phones also do by themselves, goes on with the same map.
+function isContinuing() {
+  if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') return false;
+  return state.selectedMapId === 'custom' ? Boolean(state.mapImageDataUrl) : wasPicked(state.selectedMapId);
+}
+
 async function initializeMaps() {
   try {
     await loadMapCatalog();
@@ -3266,14 +3298,16 @@ async function initializeMaps() {
     }
     const requestedVehicle = new URLSearchParams(window.location.search).get('vehicle');
     if (requestedVehicle === 'sedan' || requestedVehicle === 'motorcycle') setVehicleType(requestedVehicle);
-    if (state.selectedMapId === 'custom' && state.mapImageDataUrl) {
-      syncPlaytimeMapContext();
-      syncMapPresetControl('custom');
-      await applyMapSource(state.mapImageDataUrl, false);
+    if (!isLinked && !isContinuing()) {
+      await startWithChosenMap();
+      return;
+    }
+    if (state.selectedMapId === 'custom') {
+      await openSavedCustomMap();
       showFirstRunHintOnce();
       return;
     }
-    await loadBuiltInMap(state.selectedMapId, false, isLinked ? 'link' : 'auto');
+    await loadBuiltInMap(state.selectedMapId, false, isLinked ? 'link' : 'reload');
     // The course pages link straight to the notes about their test center.
     if (new URLSearchParams(window.location.search).has('reports')) courseMode.openReports({ mapId: state.selectedMapId });
     showFirstRunHintOnce();

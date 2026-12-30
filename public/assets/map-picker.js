@@ -83,7 +83,7 @@ export const mapThumbnail = (id) => new URL(`./maps/${encodeURIComponent(id)}.th
 
 let picker = null;
 function buildPicker() {
-  const state = { ids: [], value: '', prefecture: '', label: (id) => id, extras: [], onPick: () => {} };
+  const state = { ids: [], value: '', prefecture: '', label: (id) => id, extras: [], isRequired: false, onPick: () => {}, onDismiss: () => {} };
   const search = el('input', { type: 'search', placeholder: text('search'), autocomplete: 'off', enterKeyHint: 'search' });
   search.setAttribute('aria-label', text('search'));
   const places = el('nav', { className: 'pickerPlaces' });
@@ -96,10 +96,15 @@ function buildPicker() {
   const body = el('div', { className: 'courseDialogBody pickerBody' }, places, list);
   const dialog = el('dialog', { className: 'courseDialog is-wide mapPickerDialog' }, el('header', {}, el('h2', { textContent: text('title') }), search, close), body);
   dialog.setAttribute('aria-label', text('title'));
-  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('click', (event) => { if (event.target === dialog && !state.isRequired) dialog.close(); });
+  dialog.addEventListener('cancel', (event) => { if (state.isRequired) event.preventDefault(); });
+  // Browsers let a second Escape through, so even a required choice can end without one.
+  dialog.addEventListener('close', () => { if (!isPicked) state.onDismiss(); });
   document.body.append(dialog);
 
+  let isPicked = false;
   const pick = (id) => {
+    isPicked = true;
     dialog.close();
     rememberRecent(id);
     state.onPick(id);
@@ -153,13 +158,27 @@ function buildPicker() {
   });
 
   return function show(options) {
-    Object.assign(state, options, { prefecture: '' });
+    Object.assign(state, { isRequired: false, onDismiss: () => {} }, options, { prefecture: '' });
+    isPicked = false;
+    close.hidden = state.isRequired;
     search.value = '';
     dialog.showModal();
     if (!isTouch) search.focus();
     render();
     list.scrollTop = 0;
   };
+}
+
+// Whether somebody picked this map here before, rather than being given it.
+export const wasPicked = (id) => readRecent().includes(id);
+
+// Asks which map to open before any is loaded. Resolves to its id, to 'custom', or to null
+// when the visitor got out of the dialog without choosing.
+export function askForMap({ ids, label }) {
+  picker ??= buildPicker();
+  return new Promise((resolve) => {
+    picker({ label, ids, value: '', extras: [{ label: text('custom'), value: 'custom' }], isRequired: true, onPick: resolve, onDismiss: () => resolve(null) });
+  });
 }
 
 // `large` shows a picture of the current map; otherwise it is a compact filter button.

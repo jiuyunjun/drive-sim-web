@@ -40,7 +40,7 @@
 .pickerPlaces button { min-height: 34px; padding: 5px 11px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); color: var(--ink); font-size: 13px; white-space: nowrap; }
 .pickerPlaces button[aria-pressed=true] { background: var(--green-wash); border-color: var(--green); color: var(--ink); }
 .pickerPlaces small { margin-left: 5px; color: var(--green); }
-.pickerList:focus-visible { outline: none; }
+.mapPickerDialog .pickerList:focus-visible { outline: none; }
 .pickerList h3 { margin: 0 0 9px; font-size: 14px; color: var(--ink-soft); }
 .pickerExtras { display: flex; gap: 8px; margin-bottom: 16px; }
 .mapCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; margin-bottom: 22px; }
@@ -55,6 +55,7 @@
   .pickerPlaces { display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .pickerPlaces > div { flex: none; flex-wrap: nowrap; align-items: center; margin: 0; }
   .pickerPlaces h3 { width: auto; }
+  .mapCards { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
 }
 @media (max-height: 520px) and (min-width: 561px) {
   .courseDialogBody.pickerBody { grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: none; }
