@@ -3,7 +3,7 @@ const SUPPORTED_LOCALES = ['zh', 'en', 'ja'];
 const TRANSLATIONS = {
   zh: {
     meta: {
-      title: '日本驾照考场路线 3D 模拟驾驶 | Drive Sim Web',
+      title: '日本驾照考场免费 3D 模拟驾驶，真实路线练习 | Drive Sim Web',
       appleTitle: '驾驶考试中心',
     },
     ui: {
@@ -399,7 +399,7 @@ const TRANSLATIONS = {
   },
   en: {
     meta: {
-      title: 'Japan Driving Test Course Simulator 3D | Drive Sim Web',
+      title: 'Free Japan Driving Test Course Simulator 3D | Drive Sim Web',
       appleTitle: 'Drive Sim Web',
     },
     ui: {
@@ -795,7 +795,7 @@ const TRANSLATIONS = {
   },
   ja: {
     meta: {
-      title: '免許センター・試験場コース練習 3D運転シミュレーター | Drive Sim Web',
+      title: '免許センター・試験場の無料運転シミュレーター 3Dコース練習 | Drive Sim Web',
       appleTitle: '免許センター',
     },
     ui: {
