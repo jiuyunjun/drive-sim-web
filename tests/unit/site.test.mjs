@@ -20,6 +20,10 @@ test('every page in the sitemap is complete and consistent', () => {
     assert.equal(alternates.length, 4, url);
     for (const href of alternates) assert.ok(existsSync(PUBLIC + toFile(href)), href);
     for (const [, json] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) JSON.parse(json);
+    // Search results show the front page's icon; browsers show each page's own.
+    const icons = [...html.matchAll(/rel="(?:icon|apple-touch-icon)"[^>]*href="\/(.*?)"/g)].map(([, path]) => path);
+    assert.equal(icons.length, 3, url);
+    for (const path of icons) assert.ok(existsSync(PUBLIC + path), path);
     assert.equal(html.match(/<h1/g).length, 1, url);
     for (const text of [html.match(/<title>(.*?)</)[1], html.match(/name="description" content="(.*?)"/)[1]]) {
       assert.ok(!seen.has(text), `used twice: ${text}`);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'drive-sim-runtime-v40';
+const CACHE_NAME = 'drive-sim-runtime-v41';
 const APP_SHELL_CACHE = [
   '/assets/theme.css',
   '/assets/fonts/hand-zh.woff2',
@@ -36,9 +36,11 @@ const APP_SHELL_CACHE = [
   '/assets/lamp-glow.js',
   '/assets/cb400-model.js',
   '/assets/i18n.js',
-  '/assets/icons/icon-192.png',
-  '/assets/icons/icon-512.png',
-  '/assets/icons/apple-touch-icon.png',
+  '/favicon.ico',
+  '/favicon-96.png',
+  '/assets/icons/dog-192.png',
+  '/assets/icons/dog-512.png',
+  '/assets/icons/dog-touch-180.png',
   '/manifest.webmanifest',
   '/zh/manifest.webmanifest',
   '/en/manifest.webmanifest',
