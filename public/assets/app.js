@@ -2459,6 +2459,10 @@ function renderRearViewMirrors() {
   renderer.setScissorTest(false);
 }
 
+// Metres from the vehicle to the edge of the small map: the next turn or two, the same on
+// every course. The whole course is what the enlarged map is for.
+const MINI_MAP_REACH = 45;
+
 function updateMiniMapCamera() {
   const rect = miniMapEl.getBoundingClientRect();
   const aspect = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : 1;
@@ -2466,7 +2470,7 @@ function updateMiniMapCamera() {
   const mapHalfHeight = groundSize.height * 0.5;
   const baseHalfSize = state.miniMapExpanded
     ? Math.max(groundSize.width, groundSize.height) * 0.56
-    : Math.max(16, Math.max(groundSize.width, groundSize.height) * 0.34);
+    : MINI_MAP_REACH;
   const miniHalfSize = state.miniMapExpanded ? baseHalfSize / state.miniMapZoom : baseHalfSize;
   const halfWidth = aspect >= 1 ? miniHalfSize * aspect : miniHalfSize;
   const halfHeight = aspect >= 1 ? miniHalfSize : miniHalfSize / aspect;
