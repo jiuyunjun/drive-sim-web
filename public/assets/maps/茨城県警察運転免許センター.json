@@ -1,0 +1,16 @@
+{
+  "image": "茨城県警察運転免許センター.webp",
+  "mapWidth": 305,
+  "maxSpeed": 17,
+  "startPose": {
+    "x": -109.7,
+    "z": -49.2,
+    "heading": 3.126331
+  },
+  "tiles": {
+    "width": 8192,
+    "height": 4665,
+    "size": 1024,
+    "gutter": 8
+  }
+}

@@ -14,6 +14,7 @@ export const REGIONS = Object.freeze({
 export const PREFECTURES = Object.freeze({
   hokkaido: { region: 'north', ja: '北海道', en: 'Hokkaido', zh: '北海道' },
   miyagi: { region: 'north', ja: '宮城', en: 'Miyagi', zh: '宫城' },
+  ibaraki: { region: 'kanto', ja: '茨城', en: 'Ibaraki', zh: '茨城' },
   saitama: { region: 'kanto', ja: '埼玉', en: 'Saitama', zh: '埼玉' },
   chiba: { region: 'kanto', ja: '千葉', en: 'Chiba', zh: '千叶' },
   tokyo: { region: 'kanto', ja: '東京', en: 'Tokyo', zh: '东京' },
@@ -36,6 +37,7 @@ export const PREFECTURES = Object.freeze({
   okinawa: { region: 'kyushu', ja: '沖縄', en: 'Okinawa', zh: '冲绳' },
 });
 
+// `aliases` holds other names people search for, such as the nearest city. They are not shown.
 export const MAP_PLACES = Object.freeze({
   神奈川県免許センター四輪: { slug: 'kanagawa-car', prefecture: 'kanagawa' },
   神奈川県免許センターバイク: { slug: 'kanagawa-motorcycle', prefecture: 'kanagawa' },
@@ -66,6 +68,7 @@ export const MAP_PLACES = Object.freeze({
   東三河運転免許センター: { slug: 'higashi-mikawa', prefecture: 'aichi' },
   奈良県警察本部運転免許センター: { slug: 'nara', prefecture: 'nara' },
   兵庫県警察本部運転免許試験場: { slug: 'akashi', prefecture: 'hyogo' },
+  茨城県警察運転免許センター: { slug: 'ibaraki', prefecture: 'ibaraki', aliases: '水戸 水户 みと Mito 茨城町 Ibaraki-machi いばらき' },
 });
 
 // Maps that turned out to show the same place as another one. Old links and saved settings
@@ -86,7 +89,7 @@ export function filterMaps(ids, { prefecture = '', query = '', label = (id) => i
     if (prefecture && place?.prefecture !== prefecture) return false;
     const names = place ? PREFECTURES[place.prefecture] : {};
     const region = place ? REGIONS[names.region] : {};
-    const text = plain([id, label(id), place?.slug, names.ja, names.en, names.zh, region.ja, region.en, region.zh].join(' '));
+    const text = plain([id, label(id), place?.slug, place?.aliases, names.ja, names.en, names.zh, region.ja, region.en, region.zh].join(' '));
     return words.every((word) => text.includes(word));
   });
 }
