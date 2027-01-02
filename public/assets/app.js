@@ -3,11 +3,11 @@ import { createHaptics, applyRenderQuality, getQualityTier, createAdaptiveScaler
 import { setupDrivingLayout, createInsetRenderer } from './ui-layout.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Reflector } from 'three/addons/objects/Reflector.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { askForMap, createMapPicker, createSegments, wasPicked } from './map-picker.js';
 import { applyPageTranslations, t } from './i18n.js';
 import { buildCar } from './car-model.js';
+import { DRIVER_EYES, createMirrorPicture, createMirrors } from './mirrors.js';
 import { collectBoundaries, mergeStaticMeshes } from './mesh-merge.js';
 import { createDrivingAudio } from './audio-engine.js';
 import { createSky, DAYLIGHT, SKY_HORIZON_COLOR } from './sky.js';
@@ -51,7 +51,11 @@ scene.background = new THREE.Color(SKY_HORIZON_COLOR);
 scene.fog = new THREE.Fog(SKY_HORIZON_COLOR, 90, 220);
 
 const DEFAULT_CAMERA_FOV = 60;
-const COCKPIT_CAMERA_FOV = 70;
+const COCKPIT_CAMERA_FOV = 68;
+// Outer edge of the left door mirror, seen from the driver's eye, and how far the resting
+// gaze may turn toward it on screens too narrow to show it otherwise.
+const LEFT_MIRROR_ANGLE = THREE.MathUtils.degToRad(54);
+const MAX_RESTING_TURN = THREE.MathUtils.degToRad(6.5);
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 1600);
 camera.position.set(0, 18, 20);
 const miniMapCamera = new THREE.OrthographicCamera(-24, 24, 24, -24, 0.1, 300);
@@ -64,13 +68,8 @@ const miniMapViewport = {
   halfHeight: 24,
 };
 
-const mirrorCameras = {
-  left: new THREE.PerspectiveCamera(56, 1.38, 0.1, 500),
-  center: new THREE.PerspectiveCamera(52, 2.25, 0.1, 500),
-  right: new THREE.PerspectiveCamera(56, 1.38, 0.1, 500),
-};
-// Auxiliary views reuse the main view's reflections instead of generating more passes.
-[miniMapCamera, ...Object.values(mirrorCameras)].forEach(c => { c.userData.skipCarMirrors = true; });
+const mirrors = createMirrors(THREE, { lowDetail: isTouchPerf });
+const mirrorPicture = createMirrorPicture(THREE);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enabled = false;
@@ -107,8 +106,7 @@ const SUN_OFFSET = sun.position.clone();
 const SHADOW_HALF_EXTENT = { vehicle: 10, course: 20 };
 updateSunShadowBounds();
 
-// The cabin shuts out most of the sky; without this the dashboard glows.
-const ENVIRONMENT_INTENSITY = Object.freeze({ exterior: 0.45, cockpit: 0.24 });
+const ENVIRONMENT_INTENSITY = 0.45;
 const sky = createSky(THREE, { sunDirection: SUN_OFFSET, lowDetail: isTouchPerf });
 scene.add(sky.mesh);
 const scenery = createScenery(THREE, mergeGeometries, {
@@ -754,7 +752,7 @@ function createDefaultGround() {
 }
 
 /* ── 从 car-model.js 导入车模 ── */
-const { group: car, parts: carParts } = buildCar(THREE, undefined, Reflector);
+const { group: car, parts: carParts } = buildCar(THREE, undefined, mirrors);
 // Heading first, then the slope of the ground in the vehicle's own frame.
 car.rotation.order = 'YXZ';
 scene.add(car);
@@ -764,7 +762,6 @@ scene.add(car);
   car.traverse((o) => {
     // Bolts, drill holes and trim this small never register in the shadow map.
     if (o.isMesh && o.castShadow && new THREE.Box3().setFromObject(o).getSize(size).length() < 0.06) o.castShadow = false;
-    if (isTouchPerf && o.isReflector) o.getRenderTarget().setSize(256, 256);
   });
   // Runs after the caster pass above, so shadow flags are final when meshes are bucketed.
   // Everything reachable from carParts is animated or toggled and stays its own node.
@@ -1557,11 +1554,11 @@ function getViewAxesWithOffset(offset) {
 function getViewPose(view) {
   if (view === 'cockpit') {
     const isBike = state.vehicleType === 'motorcycle';
-    const yaw = state.cockpitLookOffset;
+    const yaw = state.cockpitLookOffset + (isBike ? 0 : getRestingTurn());
     // In the vehicle's own frame, so the eye tilts with the cabin on a slope. For the car
     // it is a seated point behind the wheel, with the cluster and the road in view.
-    const eye = isBike ? new THREE.Vector3(0, 1.42, -0.08) : new THREE.Vector3(-0.36, 1.245, -0.38);
-    const gaze = isBike ? new THREE.Vector3(0.04, -1.3, 30) : new THREE.Vector3(-0.04, -1.1, 28);
+    const eye = isBike ? new THREE.Vector3(...DRIVER_EYES.motorcycle) : new THREE.Vector3(...DRIVER_EYES.sedan);
+    const gaze = isBike ? new THREE.Vector3(0.04, -1.3, 30) : new THREE.Vector3(-0.04, -2.1, 28);
     gaze.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).applyQuaternion(car.quaternion);
     const position = car.position.clone().add(eye.applyQuaternion(car.quaternion));
     return { position, lookTarget: position.clone().add(gaze) };
@@ -1578,6 +1575,11 @@ function getViewPose(view) {
   const lookTarget = car.position.clone()
     .add(new THREE.Vector3(0, state.vehicleType === 'motorcycle' ? 1.28 : 1.6, 0));
   return { position, lookTarget };
+}
+
+function getRestingTurn() {
+  const halfHeight = Math.tan(THREE.MathUtils.degToRad(COCKPIT_CAMERA_FOV / 2));
+  return THREE.MathUtils.clamp(LEFT_MIRROR_ANGLE - Math.atan(halfHeight * camera.aspect * 0.92), 0, MAX_RESTING_TURN);
 }
 
 function getCockpitFov() {
@@ -1641,6 +1643,7 @@ function setCockpitBodyVisibility(isVisible) {
     return;
   }
 
+  carParts.setSeated(!isVisible);
   // Keep the hollow cabin, bonnet and mirrors to frame the seated view.
   body.visible = true;
   shoulderShell.visible = true;
@@ -1660,7 +1663,7 @@ function setCockpitBodyVisibility(isVisible) {
   roofRailL.visible = isVisible;
   roofRailR.visible = isVisible;
   rearWindow.visible = true;
-  driverSeat.visible = isVisible;
+  driverSeat.visible = true; // its headrest shows in the centre mirror
   passengerSeat.visible = true;
 
   // Interior parts: always visible (seen from cockpit)
@@ -1724,8 +1727,6 @@ function setVehicleType(nextVehicleType) {
 function setView(nextView) {
   state.view = nextView;
   document.body.dataset.view = nextView;
-  updateEnvironmentIntensity();
-  camera.userData.carMirrorInterval = nextView === 'cockpit' ? 30 : 250;
   document.body.classList.toggle('sedan-cockpit', nextView === 'cockpit' && state.vehicleType === 'sedan');
   document.body.classList.toggle('bike-cockpit', nextView === 'cockpit' && state.vehicleType === 'motorcycle');
   const isOrbit = nextView === 'orbit';
@@ -2399,7 +2400,8 @@ function updateCamera(dt) {
   // Widen FOV with absolute speed (follow and cockpit views only)
   const baseFov = state.view === 'cockpit' ? getCockpitFov() : DEFAULT_CAMERA_FOV;
   const fovT = THREE.MathUtils.clamp(Math.abs(state.speed) / 22, 0, 1);
-  const targetFov = baseFov + fovT * 14;
+  // Seated, the cabin gives the scale away, so only a hint of it.
+  const targetFov = baseFov + fovT * (state.view === 'cockpit' ? 3 : 14);
   camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 5, dt);
   camera.updateProjectionMatrix();
 
@@ -2419,47 +2421,41 @@ function updateCamera(dt) {
   camera.lookAt(pose.lookTarget);
 }
 
-function updateMirrorCamera(cameraRef, side) {
-  const { forward, right } = getVehicleAxes();
-  const sideDirection = side === 'left' ? 1 : side === 'right' ? -1 : 0;
-  const offset = side === 'center' ? 0 : 0.88 * sideDirection;
-  const lateralLook = side === 'center' ? 0 : 8.5 * sideDirection;
-  const mirrorPosition = car.position.clone()
-    .add(new THREE.Vector3(0, side === 'center' ? 1.93 : 1.78, 0))
-    .add(forward.clone().multiplyScalar(side === 'center' ? 0.24 : 0.06))
-    .add(right.clone().multiplyScalar(offset));
-  const mirrorTarget = mirrorPosition.clone()
-    .add(forward.clone().multiplyScalar(-16))
-    .add(right.clone().multiplyScalar(lateralLook))
-    .add(new THREE.Vector3(0, 0.12, 0));
+const mirrorPanes = { left: mirrorLeftEl, center: mirrorCenterEl, right: mirrorRightEl };
+const driverEye = new THREE.Vector3();
 
-  cameraRef.position.copy(mirrorPosition);
-  cameraRef.lookAt(mirrorTarget);
-}
-
-function renderMirrorPane(container, cameraRef, side) {
-  const rect = container.getBoundingClientRect();
-  if (rect.width < 2 || rect.height < 2) return;
-
-  cameraRef.aspect = rect.width / rect.height;
-  // The left-right flip of a real mirror is done in CSS: flipping the projection instead
-  // reverses triangle winding, and the road would be culled as a back face.
-  cameraRef.updateProjectionMatrix();
-  updateMirrorCamera(cameraRef, side);
-
-  renderInset(container, scene, cameraRef);
+// Each mirror is a full pass over the scene, so only the ones somebody can see are drawn.
+function renderMirrors() {
+  // Touch layouts have no panes; the glass on the vehicle still works.
+  const hasPanes = !touchLayoutQuery.matches && state.view !== 'orbit';
+  const isSeated = state.view === 'cockpit';
+  const isSkipped = frameIndex % getQualityTier(state.renderQuality).mirrorEveryNthFrame !== 0;
+  const vehicle = state.vehicleType;
+  car.updateMatrixWorld();
+  camera.updateMatrixWorld();
+  driverEye.fromArray(DRIVER_EYES[vehicle]).applyMatrix4(car.matrixWorld);
+  for (const [side, pane] of Object.entries(mirrorPanes)) {
+    // A motorcycle has no centre mirror.
+    const exists = Boolean(mirrors.get(vehicle, side));
+    const wasHidden = pane.classList.contains('is-duplicate');
+    const framing = exists && isSeated ? mirrors.framing(vehicle, side, camera, wasHidden ? 0.98 : 0.92) : 'none';
+    const isHidden = !exists || framing === 'full';
+    if (isHidden !== wasHidden) pane.classList.toggle('is-duplicate', isHidden);
+    if (!exists || isSkipped) continue;
+    const isWatched = framing !== 'none' || (hasPanes && !isHidden);
+    // Out of the driver's sight entirely, or a few pixels on the outside of the vehicle.
+    if (!isWatched && isSeated && mirrors.framing(vehicle, side, camera, 1.6) === 'none') continue;
+    mirrors.draw(renderer, scene, vehicle, side, driverEye, isWatched ? 0 : 250);
+  }
 }
 
 function renderRearViewMirrors() {
-  // Touch layouts drop the mirrors entirely, so skip the three extra passes.
-  if (touchLayoutQuery.matches) return;
-  if (state.view === 'orbit' || state.miniMapExpanded) return;
-  // Each pane is a full scene pass; the low tier refreshes them on alternate frames.
-  // The panes are 2D copies, so a skipped frame simply keeps the previous image.
-  if (frameIndex % getQualityTier(state.renderQuality).mirrorEveryNthFrame !== 0) return;
-  renderMirrorPane(mirrorLeftEl, mirrorCameras.left, 'left');
-  renderMirrorPane(mirrorCenterEl, mirrorCameras.center, 'center');
-  renderMirrorPane(mirrorRightEl, mirrorCameras.right, 'right');
+  if (touchLayoutQuery.matches || state.view === 'orbit') return;
+  for (const [side, pane] of Object.entries(mirrorPanes)) {
+    if (pane.classList.contains('is-duplicate')) continue;
+    mirrorPicture.show(mirrors.get(state.vehicleType, side));
+    renderInset(pane, mirrorPicture.scene, mirrorPicture.camera);
+  }
   renderer.setScissorTest(false);
 }
 
@@ -3099,8 +3095,7 @@ const headlights = [-0.62, 0.62].map((x) => {
 });
 
 function updateEnvironmentIntensity() {
-  const base = state.view === 'cockpit' ? ENVIRONMENT_INTENSITY.cockpit : ENVIRONMENT_INTENSITY.exterior;
-  scene.environmentIntensity = base * DAYLIGHT[state.timeOfDay].environment;
+  scene.environmentIntensity = ENVIRONMENT_INTENSITY * DAYLIGHT[state.timeOfDay].environment;
 }
 
 function setAmbient({ ambient: [skyColor, groundColor, intensity] }) {
@@ -3395,6 +3390,7 @@ function animate() {
     renderExpandedMap();
     return;
   }
+  renderMirrors();
   renderRearViewMirrors();
   renderMiniMap();
   renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);

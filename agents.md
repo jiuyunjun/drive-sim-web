@@ -63,6 +63,8 @@ http://localhost:8000/
 - `public/{zh,en,ja}/courses/`、`public/sitemap.xml`：由 `scripts/build-course-pages.mjs` 生成，不要手改；新增地图或改名后重新运行
 - `public/assets/maps/tiles/`：由 `scripts/generate-map-tiles.py` 从原图切出，新增地图后运行
 - `public/assets/corolla-body.js`：轿车外壳由连续曲面函数切片生成，相邻部件共用边界；改线条请改曲面函数，不要单独挪部件
+- `public/assets/mirrors.js`：后视镜。每面镜子按驾驶员眼睛的位置算一次反射（外后视镜是凸面镜），车上的镜面和屏幕小窗共用这张画面；驾驶员眼睛的位置只在这里的 `DRIVER_EYES` 定义
+- `public/assets/cabin-light.js`：车内材质和光照。建模时按能看到多少车窗烘焙明暗；车内新部件要用 `cabinMaterial`，不要用车外材质。改内饰后运行 `tests/browser/cabin.test.mjs`，它检查有没有漏缝、仪表和镜面有没有被挡住
 - 坡道和一本桥只是给物件加高度函数（`course-data.js` 的 `groundHeight`），路线数据仍是平面坐标
 - `tests/`：改动后运行 `npm test`；动到界面或驾驶逻辑再运行 `npm run test:browser`（首次先 `npm ci` 和 `npx playwright install chromium`）
 - `public/assets/rewind.js`：快退 3 秒的行驶记录，只计车在动的时间；重置、换地图、改比例和点小地图移动时清空

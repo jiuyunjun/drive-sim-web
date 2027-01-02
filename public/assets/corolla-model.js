@@ -3,23 +3,30 @@
 // All details are local geometry/canvas textures; no remote model dependency.
 import { buildCorollaBody } from './corolla-body.js';
 import { buildCorollaInterior } from './corolla-interior.js';
+import { sheet, softBox } from './soft-shapes.js';
 import { createLampGlow } from './lamp-glow.js';
+import { DRIVER_EYES, aimMirror } from './mirrors.js';
+import { bakeCabinLight, cabinMaterial } from './cabin-light.js';
 
-export function buildCorolla(THREE, car, paint, chrome, black, Reflector) {
+export function buildCorolla(THREE, car, paint, chrome, black, mirrors) {
   const root = new THREE.Group();
   root.name = 'sedanRoot';
   root.userData.previewPathAlias = 'corolla';
   car.add(root);
   const parts = { sedanRoot: root };
-  const mirrors = [];
-  parts.mirrorSurfaces = mirrors;
+  parts.sedanMirrorSurfaces = [];
   const mat = (color, roughness = 0.65, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-  // Two-tone cabin, on the warm side because the light that reaches it is sky blue.
-  const leather = mat(0x434241, 0.72);
-  const soft = mat(0x9d9890, 0.88);
+  // Two-tone cabin. These materials are lit through the windows, see cabin-light.js.
+  const cabin = (color, roughness = 0.65, options = {}) => cabinMaterial(THREE, { color, roughness, ...options });
+  const leather = cabin(0x444443, 0.62, { grain: 'leather' });
+  const soft = cabin(0x9b9893, 0.85, { grain: 'moulded' });
+  const headliner = cabin(0xd6d5d0, 1, { grain: 'knitted', side: THREE.DoubleSide });
+  const innerBlack = cabin(0x27282a, 0.6, { grain: 'moulded' });
+  const innerTrim = cabin(0x2a2b2d, 0.62, { grain: 'moulded', side: THREE.DoubleSide });
+  const innerSatin = cabin(0x9a9fa3, 0.36, { metalness: 0.55 });
+  const innerChrome = cabin(0xd8dee3, 0.18, { metalness: 0.9 });
+  const piano = cabin(0x0c0d0f, 0.14);
   const gloss = mat(0x0b0d0f, 0.12, 0.1);
-  // Light grey roof lining. Real light bounces up from the seats; a little glow stands in for it.
-  const headliner = new THREE.MeshStandardMaterial({ color: 0xb9b8b2, emissive: 0xb9b8b2, emissiveIntensity: 0.1, roughness: 1, side: THREE.DoubleSide });
   const satin = mat(0x8c969f, 0.38, 0.55);
   const lens = mat(0x15232e, 0.16, 0.4);
   const led = new THREE.MeshStandardMaterial({ color: 0xf0f9ff, emissive: 0xd9eeff, emissiveIntensity: 0.8 });
@@ -66,70 +73,77 @@ export function buildCorolla(THREE, car, paint, chrome, black, Reflector) {
     }
     return b;
   }
-  function mirrorFace(parent, label, w, h, position, rearDirection) {
-    const mount = group(label, parent);
-    mount.position.set(...position);
-    // The surface normal bisects the directions toward the seated eye and road.
-    const eyeDirection = new THREE.Vector3(-0.36, 1.245, -0.38).sub(mount.position).normalize();
-    const normal = eyeDirection.add(new THREE.Vector3(...rearDirection).normalize()).normalize();
-    // Keep the mirror's vertical axis upright even when its normal faces -Z.
-    mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(normal, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
-    box(mount, 'mirrorFrame', w + 0.022, h + 0.022, 0.024, black, 0, 0, -0.015, 0.006);
-    const geometry = new THREE.PlaneGeometry(w, h);
-    const surface = name(Reflector
-      ? new Reflector(geometry, { color: 0xb6b6b6, textureWidth: 512, textureHeight: 512, clipBias: 0.001, multisample: 0 })
-      : new THREE.Mesh(geometry, mat(0xa1b4c2, 0.08, 0.85)), 'reflectiveGlass');
-    mount.add(surface);
-    mirrors.push(surface);
-    if (Reflector) {
-      const renderReflection = surface.onBeforeRender;
-      surface.onBeforeRender = function(renderer, scene, camera) {
-        if (camera.userData.skipCarMirrors) return;
-        // Views where the glass is a few pixels refresh it at a reduced rate.
-        const now = performance.now(), interval = camera.userData.carMirrorInterval || 0;
-        if (interval && now - (this.userData.reflectedAt || 0) < interval) return;
-        this.userData.reflectedAt = now;
-        // Suppress mirror-in-mirror passes and preserve the caller's viewport.
-        const visibility = mirrors.map(m => m.visible);
-        const viewport = renderer.getViewport(new THREE.Vector4());
-        const scissor = renderer.getScissor(new THREE.Vector4());
-        const scissorTest = renderer.getScissorTest();
-        mirrors.forEach(m => { if (m !== surface) m.visible = false; });
-        renderer.setScissorTest(false);
-        try { renderReflection.call(this, renderer, scene, camera); }
-        finally {
-          mirrors.forEach((m, i) => { m.visible = visibility[i]; });
-          renderer.setViewport(viewport); renderer.setScissor(scissor); renderer.setScissorTest(scissorTest);
-        }
-      };
-    }
-    return mount;
+  const aim = (object, view) => aimMirror(THREE, object, DRIVER_EYES.sedan, view);
+  // Without a mirror system (a bare preview) the glass is simply shiny.
+  function mirrorGlass({ side, width, height, power, radius }) {
+    const surface = mirrors
+      ? mirrors.glass({ vehicle: 'sedan', side, width, height, power, radius })
+      : name(new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat(0xa1b4c2, 0.08, 0.85)), 'reflectiveGlass');
+    parts.sedanMirrorSurfaces.push(surface);
+    return surface;
   }
 
   const shell = buildCorollaBody(THREE, {
     part: Object.assign(part, { root }), mesh, line, box, badge,
     materials: {
       paint, black, chrome, satin, lens, led, red, glass, soft: headliner,
-      gloss,
+      gloss, innerTrim,
       liner: new THREE.MeshStandardMaterial({ color: 0x0c0d0e, roughness: 1, side: THREE.DoubleSide }),
       tailLens: mat(0x4a060b, 0.1, 0.15),
     },
   });
+  // +X is the vehicle's left, although these parts were once named the other way round.
   for (const [label, side] of [['sideMirrorL', -1], ['sideMirrorR', 1]]) {
-    const p = part(label), foot = shell.mirrorMount(side);
-    const stalk = box(p, 'mirrorStalk', 0.17, 0.026, 0.07, black, side * 0.875, foot[1] + 0.012, 0.735, 0.01);
-    stalk.rotation.z = side * 0.16;
-    const face = mirrorFace(p, 'sideMirrorFace', 0.165, 0.092, [side * 0.985, 1.062, 0.66], [side * 0.15, -0.05, -1]);
-    // Housing: an egg cut off behind the glass, with a black lower half and a repeater.
-    const cap = (from, to) => new THREE.SphereGeometry(1, 24, 14, 0, Math.PI, from, to).scale(0.108, 0.071, 0.115).rotateY(Math.PI);
-    mesh(face, 'mirrorCap', cap(0, Math.PI * 0.6), paint, 0, 0, -0.012);
-    mesh(face, 'mirrorCapLower', cap(Math.PI * 0.6, Math.PI * 0.4), black, 0, 0, -0.012);
-    box(face, 'mirrorRepeater', 0.09, 0.008, 0.012, amberLens, 0, -0.012, -0.123, 0.003);
+    const p = part(label);
+    const at = [side * 0.985, 1.043, 0.655];
+    const housing = group('mirrorHousing', p);
+    housing.position.set(...at);
+    housing.rotation.y = side * 0.2;
+    // Shell: a rounded rectangle around the glass that closes toward the front. [x, y, z]
+    const [halfW, halfH, depth] = [0.112, 0.077, 0.125];
+    const ring = (turn, back, grow = 1) => {
+      const a = turn * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), k = Math.sqrt(Math.max(0, 1 - back ** 2.6)) * grow;
+      return [Math.sign(c) * Math.abs(c) ** 0.55 * halfW * k, Math.sign(s) * Math.abs(s) ** 0.6 * halfH * k * (1 - 0.1 * side * Math.sign(c) * Math.abs(c)) - 0.012 * back, back * depth];
+    };
+    // `sheet` turns surfaces toward a point; from far outside that is the outer face.
+    const shellPart = (label, material, from, to, back0, back1, nu) => {
+      const geometry = sheet(THREE, (u, v) => ring(from + (to - from) * u, back0 + (back1 - back0) * v), { nu, nv: 12, eye: [0, 0, 0.05] });
+      const index = geometry.index.array;
+      for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
+      geometry.computeVertexNormals();
+      return mesh(housing, label, geometry, material);
+    };
+    shellPart('mirrorCap', paint, -0.06, 0.56, 0.1, 1, 30);
+    shellPart('mirrorCapLower', black, 0.56, 0.94, 0.1, 1, 20);
+    shellPart('mirrorRim', black, 0, 1, 0, 0.1, 44);
+    line(housing, 'mirrorRepeater', Array.from({ length: 7 }, (_, i) => { const q = ring(side > 0 ? 0.02 + i * 0.02 : 0.48 - i * 0.02, 0.62 + i * 0.03, 1.01); return [q[0], q[1] - 0.004, q[2]]; }), amberLens, 0.0045);
+    // The glass is aimed on its own inside the housing: road horizon across the middle, a
+    // strip of the car's own flank along the inner edge.
+    const face = group('sideMirrorFace', p);
+    face.position.set(at[0], at[1], at[2] + 0.014);
+    aim(face, [side * 0.115, -0.03, -1]);
+    face.add(mirrorGlass({ side: side > 0 ? 'left' : 'right', width: 0.196, height: 0.13, power: 6, radius: 1.4 }));
+    p.updateMatrixWorld(true);
+    // Black well between the rim and the glass, which looks back and so has its X reversed.
+    const toHousing = new THREE.Matrix4().copy(housing.matrixWorld).invert().multiply(face.matrixWorld);
+    mesh(housing, 'mirrorWell', sheet(THREE, (u, v) => {
+      const a = u * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), rim = ring(u, 0);
+      const inner = new THREE.Vector3(-Math.sign(c) * Math.abs(c) ** (1 / 3) * 0.0975, Math.sign(s) * Math.abs(s) ** (1 / 3) * 0.0645, -0.001).applyMatrix4(toHousing).toArray();
+      return rim.map((value, i) => value + (inner[i] - value) * v);
+    }, { nu: 48, nv: 2, eye: [0, 0, -3] }), black);
+    // Arm from the mirror triangle to the underside of the housing.
+    const foot = shell.greenhouse(0.79, 0.1, side);
+    const arm = mesh(p, 'mirrorStalk', softBox(THREE, 0.16, 0.036, 0.075, 0.5), black, (foot[0] + at[0] - side * 0.03) / 2, foot[1] + 0.008, 0.735);
+    arm.rotation.z = side * 0.1;
   }
 
   buildCorollaInterior(THREE, {
-    parts, part, group, mesh, line, box, badge, mirrorFace,
-    materials: { leather, soft, black, satin, chrome, gloss, headliner, leatherBoth: new THREE.MeshStandardMaterial({ color: 0x434241, roughness: 0.72, side: THREE.DoubleSide }), fabric: mat(0x75726d, 1), stitch: mat(0xe0d9cc, 0.8) },
+    parts, part, group, mesh, line, box, badge, mirrorGlass, aim, surfaces: shell,
+    materials: {
+      leather, soft, headliner, black: innerBlack, satin: innerSatin, chrome: innerChrome, gloss: piano,
+      leatherBoth: cabin(0x444443, 0.62, { grain: 'leather', side: THREE.DoubleSide }),
+      fabric: cabin(0x74726e, 1, { grain: 'woven' }), webbing: cabin(0x26272a, 0.9, { grain: 'woven', side: THREE.DoubleSide }), stitch: cabin(0xd9d2c5, 0.8),
+    },
   });
 
   function display(parent, label, width, height, draw, pixels = [768, 320]) {
@@ -140,53 +154,84 @@ export function buildCorolla(THREE, car, paint, chrome, black, Reflector) {
     screen.rotation.y = Math.PI; screen.castShadow = false;
     return { ctx, texture, screen };
   }
-  const instrumentCluster = part('instrumentCluster'); instrumentCluster.position.set(-0.36, 0.973, 0.399); instrumentCluster.rotation.x = -0.15;
-  box(instrumentCluster, 'clusterHousing', 0.47, 0.17, 0.066, black, 0, 0, 0.027, 0.02);
-  box(instrumentCluster, 'clusterHood', 0.49, 0.023, 0.13, leather, 0, 0.083, 0.014, 0.007);
+  const instrumentCluster = part('instrumentCluster'); instrumentCluster.position.set(-0.36, 0.993, 0.412); instrumentCluster.rotation.x = 0.2;
+  box(instrumentCluster, 'clusterHousing', 0.37, 0.15, 0.05, innerBlack, 0, 0, 0.027, 0.02);
+  // Hood over the gauges: one arched skin that runs forward into the dashboard.
+  const hood = (drop) => (u, v) => {
+    const t = u * 2 - 1, height = (1 - Math.abs(t) ** 3.4) * (1 - v * v * 0.8);
+    return [-0.36 + t * (0.245 - 0.02 * v) * (1 - drop * 0.6), 0.968 + (0.112 - drop) * height, 0.35 + 0.27 * v + 0.03 * t * t];
+  };
+  mesh(parts.dashboard, 'clusterHood', sheet(THREE, hood(0), { nu: 40, nv: 10, eye: [-0.36, 3, 0.2] }), leather);
+  mesh(parts.dashboard, 'clusterHoodLining', sheet(THREE, (u, v) => hood(0.014)(u, v * 0.35), { nu: 40, nv: 4, eye: [-0.36, 0.98, 0.4] }), innerBlack);
+  line(parts.dashboard, 'clusterHoodLip', Array.from({ length: 33 }, (_, i) => { const p = hood(0.007)(i / 32, 0); return p; }), leather, 0.0078);
   let speed = 0, rpm = 0.18, gear = 'N', signal = 'off';
   function drawCluster(ctx, w, h) {
-    ctx.fillStyle = '#071017'; ctx.fillRect(0, 0, w, h);
-    const dial = (x, value, maximum, label) => {
-      ctx.strokeStyle = '#304652'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, 163, 116, 0.75 * Math.PI, 2.25 * Math.PI); ctx.stroke();
-      for (let i = 0; i <= 12; i++) {
-        const a = Math.PI * (0.75 + 1.5 * i / 12);
-        ctx.strokeStyle = i > 10 ? '#ff655b' : '#d0dee7'; ctx.lineWidth = i % 2 ? 2 : 4;
-        ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 96, 163 + Math.sin(a) * 96); ctx.lineTo(x + Math.cos(a) * 110, 163 + Math.sin(a) * 110); ctx.stroke();
-        if (!(i % 2)) { ctx.fillStyle = '#c6d5df'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(Math.round(i / 12 * maximum)), x + Math.cos(a) * 79, 169 + Math.sin(a) * 79); }
+    ctx.fillStyle = '#05080b'; ctx.fillRect(0, 0, w, h);
+    const cy = h * 0.53, radius = h * 0.42;
+    const dial = (x, value, maximum, steps, label, unit, redFrom) => {
+      const face = ctx.createRadialGradient(x, cy, radius * 0.3, x, cy, radius);
+      face.addColorStop(0, '#0a1016'); face.addColorStop(0.86, '#101a22'); face.addColorStop(1, '#25323b');
+      ctx.fillStyle = face; ctx.beginPath(); ctx.arc(x, cy, radius, 0, Math.PI * 2); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = 0; i <= steps * 2; i += 1) {
+        const a = Math.PI * (0.75 + 0.75 * i / steps), major = i % 2 === 0, mark = i / (steps * 2) * maximum;
+        ctx.strokeStyle = mark >= redFrom ? '#ff5a4f' : '#e3ebf0'; ctx.lineWidth = major ? 5 : 2.5;
+        const inner = radius * (major ? 0.83 : 0.88);
+        ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * inner, cy + Math.sin(a) * inner); ctx.lineTo(x + Math.cos(a) * radius * 0.95, cy + Math.sin(a) * radius * 0.95); ctx.stroke();
+        if (major) { ctx.fillStyle = '#e3ebf0'; ctx.font = `500 ${Math.round(h * 0.062)}px sans-serif`; ctx.fillText(String(Math.round(mark)), x + Math.cos(a) * radius * 0.67, cy + Math.sin(a) * radius * 0.67); }
       }
+      ctx.fillStyle = '#9fb0bb'; ctx.font = `${Math.round(h * 0.048)}px sans-serif`; ctx.fillText(unit, x, cy + radius * 0.8);
+      if (label) { ctx.fillStyle = '#9fb0bb'; ctx.fillText(label, x, cy + radius * 0.42); }
       const a = Math.PI * (0.75 + 1.5 * Math.min(value / maximum, 1));
-      ctx.strokeStyle = '#f65b4f'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, 163); ctx.lineTo(x + Math.cos(a) * 89, 163 + Math.sin(a) * 89); ctx.stroke();
-      ctx.fillStyle = '#c3d4df'; ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x, 240);
+      ctx.strokeStyle = '#ff6a4d'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x - Math.cos(a) * radius * 0.12, cy - Math.sin(a) * radius * 0.12); ctx.lineTo(x + Math.cos(a) * radius * 0.84, cy + Math.sin(a) * radius * 0.84); ctx.stroke(); ctx.lineCap = 'butt';
+      ctx.fillStyle = '#1b242b'; ctx.beginPath(); ctx.arc(x, cy, radius * 0.13, 0, Math.PI * 2); ctx.fill();
     };
-    dial(151, rpm * 8, 8, '×1000'); dial(617, speed, 240, 'km/h');
-    ctx.textAlign = 'center'; ctx.fillStyle = '#f2f7fa'; ctx.font = '64px sans-serif'; ctx.fillText(String(speed), 384, 150);
-    ctx.font = '20px sans-serif'; ctx.fillStyle = '#9dafbd'; ctx.fillText('km/h', 384, 182);
-    ctx.fillStyle = '#f2f7fa'; ctx.font = '32px sans-serif'; ctx.fillText(gear, 384, 246);
-    ctx.fillStyle = '#56da9c'; ctx.font = '26px sans-serif';
-    if (signal === 'left') ctx.fillText('◀', 304, 48);
-    if (signal === 'right') ctx.fillText('▶', 464, 48);
+    dial(w * 0.2, rpm * 8, 8, 8, '', '×1000 r/min', 6.4);
+    dial(w * 0.8, speed, 180, 9, '', 'km/h', 999);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f4f8fa'; ctx.font = `500 ${Math.round(h * 0.27)}px sans-serif`; ctx.fillText(String(speed), w / 2, h * 0.43);
+    ctx.fillStyle = '#9fb0bb'; ctx.font = `${Math.round(h * 0.06)}px sans-serif`; ctx.fillText('km/h', w / 2, h * 0.6);
+    ctx.fillStyle = '#1a2730'; ctx.fillRect(w * 0.445, h * 0.69, w * 0.11, h * 0.17);
+    ctx.fillStyle = '#f4f8fa'; ctx.font = `600 ${Math.round(h * 0.12)}px sans-serif`; ctx.fillText(gear, w / 2, h * 0.78);
+    for (const [side, x] of [['left', 0.4], ['right', 0.6]]) {
+      const lit = signal === side, d = side === 'left' ? -1 : 1, cx = w * x, y = h * 0.14, s = h * 0.055;
+      ctx.fillStyle = lit ? '#3fe07f' : '#131d23';
+      ctx.beginPath(); ctx.moveTo(cx + d * s * 1.5, y); ctx.lineTo(cx, y - s * 1.2); ctx.lineTo(cx, y - s * 0.5); ctx.lineTo(cx - d * s * 1.2, y - s * 0.5); ctx.lineTo(cx - d * s * 1.2, y + s * 0.5); ctx.lineTo(cx, y + s * 0.5); ctx.lineTo(cx, y + s * 1.2); ctx.closePath(); ctx.fill();
+    }
   }
-  const clusterDisplay = display(instrumentCluster, 'liveGauges', 0.43, 0.139, drawCluster);
-  clusterDisplay.screen.position.z = -0.009;
+  const clusterDisplay = display(instrumentCluster, 'liveGauges', 0.33, 0.124, drawCluster, [1064, 400]);
+  clusterDisplay.screen.position.z = -0.001;
   let previous = '';
   parts.updateCockpit = (speedMs, rpmRatio, currentGear, currentSignal) => {
     speed = Math.round(Math.abs(speedMs) * 3.6); rpm = Math.round(rpmRatio * 40) / 40; gear = currentGear; signal = currentSignal;
     const key = `${speed}/${rpm}/${gear}/${signal}`;
     if (key === previous) return; previous = key;
-    drawCluster(clusterDisplay.ctx, 768, 320); clusterDisplay.texture.needsUpdate = true;
+    drawCluster(clusterDisplay.ctx, 1064, 400); clusterDisplay.texture.needsUpdate = true;
   };
-  const centerScreen = part('centerScreen'); centerScreen.position.set(0.055, 1.04, 0.438); centerScreen.rotation.x = -0.1;
-  box(centerScreen, 'tabletBezel', 0.33, 0.206, 0.028, black, 0, 0, 0.015, 0.009);
-  const mapDisplay = display(centerScreen, 'mapDisplay', 0.305, 0.177, (ctx, w, h) => {
-    ctx.fillStyle = '#172632'; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#344b58'; ctx.lineWidth = 10;
-    for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(i * 140 - 90, 0); ctx.lineTo(i * 140 + 20, h); ctx.stroke(); }
-    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, i * 90 + 15); ctx.lineTo(w, i * 90 - 50); ctx.stroke(); }
-    ctx.strokeStyle = '#52b9ee'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(380, 310); ctx.lineTo(360, 180); ctx.lineTo(570, 155); ctx.lineTo(550, 40); ctx.stroke();
-    ctx.fillStyle = '#e6f5ff'; ctx.beginPath(); ctx.moveTo(358, 181); ctx.lineTo(339, 215); ctx.lineTo(378, 207); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#0c151e'; ctx.fillRect(0, 0, 95, h); ctx.font = '32px sans-serif'; ctx.fillStyle = '#a8c9dd'; ctx.fillText('⌂', 28, 65); ctx.fillText('♪', 29, 156); ctx.fillText('⚙', 26, 255);
-  });
-  mapDisplay.screen.position.z = -0.001;
+  // Display audio: sits on the dashboard's edge, no higher than the gauge hood.
+  const centerScreen = part('centerScreen'); centerScreen.position.set(0.045, 0.998, 0.408); centerScreen.rotation.x = 0.14;
+  box(centerScreen, 'tabletBezel', 0.272, 0.166, 0.022, piano, 0, 0, 0.0125, 0.008);
+  const mapDisplay = display(centerScreen, 'mapDisplay', 0.256, 0.15, (ctx, w, h) => {
+    ctx.fillStyle = '#10181f'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#18232c'; ctx.fillRect(w * 0.13, h * 0.13, w * 0.87, h * 0.87);
+    ctx.save(); ctx.beginPath(); ctx.rect(w * 0.13, h * 0.13, w * 0.87, h * 0.87); ctx.clip();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [colour, width] of [['#0e151b', 26], ['#33434f', 20]]) {
+      ctx.strokeStyle = colour; ctx.lineWidth = width;
+      for (const road of [[[0.1, 0.72], [0.45, 0.66], [1.05, 0.7]], [[0.36, 0], [0.42, 0.5], [0.38, 1.1]], [[0.72, 0], [0.7, 0.4], [0.78, 1.1]], [[0.1, 0.36], [0.5, 0.34], [1.05, 0.28]]]) {
+        ctx.beginPath(); road.forEach(([x, y], i) => (i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h))); ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#7fd0f2'; ctx.beginPath(); ctx.moveTo(w * 0.41, h * 0.57); ctx.lineTo(w * 0.385, h * 0.69); ctx.lineTo(w * 0.41, h * 0.665); ctx.lineTo(w * 0.435, h * 0.69); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#c9d6de'; ctx.textBaseline = 'middle'; ctx.font = `500 ${Math.round(h * 0.075)}px sans-serif`;
+    ctx.textAlign = 'right'; ctx.fillText(clock(), w * 0.97, h * 0.068);
+    ctx.strokeStyle = '#8fa3b0'; ctx.lineWidth = 4;
+    for (const [i, draw] of [(x, y) => { ctx.strokeRect(x - 13, y - 9, 26, 20); }, (x, y) => { ctx.beginPath(); ctx.arc(x - 6, y + 9, 6, 0, 7); ctx.moveTo(x, y + 9); ctx.lineTo(x, y - 14); ctx.lineTo(x + 11, y - 9); ctx.stroke(); }, (x, y) => { ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.stroke(); }].entries()) draw(w * 0.065, h * (0.3 + i * 0.25));
+  }, [1024, 600]);
+  function clock() { const now = new Date(); return `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`; }
+  mapDisplay.screen.position.z = -0.0005;
   parts.wheelAssemblies = [];
   // One set of wheel geometries, shared by all four corners.
   const tire = mat(0x15171a, 0.92), rimDark = mat(0x1d2227, 0.4, 0.6), alloy = mat(0xb9c0c6, 0.26, 0.85), disc = mat(0x8b9196, 0.35, 0.8);
@@ -263,6 +308,13 @@ export function buildCorolla(THREE, car, paint, chrome, black, Reflector) {
   // One closed low-polygon hull casts the body's shadow. It leaks no light through panel
   // gaps, and the shadow pass draws a handful of meshes instead of every trim piece.
   root.traverse((node) => { if (node.isMesh) node.castShadow = node.name === 'tire'; });
+  bakeCabinLight(THREE, root, [
+    ...[0.42, 0.7, 0.93].flatMap((z) => [-0.52, -0.17, 0.17, 0.52].map((across) => [...shell.screen(z, across), 0.1])),
+    ...[-1, 1].flatMap((side) => [[0.42, 0.13], [0.0, 0.19], [-0.62, 0.15], [-0.95, 0.1]].map(([z, area]) => [...shell.greenhouse(z, 0.5, side), area])),
+    ...[-1.1, -1.35].flatMap((z) => [-0.35, 0.35].map((across) => [...shell.screen(z, across), 0.16])),
+  ]);
   shell.buildShadowHull(root);
+  // From the seat the glass is next to invisible; from outside it shows as tinted.
+  parts.setSeated = (isSeated) => { glass.opacity = isSeated ? 0.045 : 0.24; };
   return parts;
 }

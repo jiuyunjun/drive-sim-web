@@ -2,11 +2,12 @@
 // driver sits at -X. Metres, +Z forward. The live gauges and the centre screen are added
 // by corolla-model.js, which owns the canvases.
 import { sheet, softBox } from './soft-shapes.js';
+import { DRIVER_EYES } from './mirrors.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
-const EYE = [-0.36, 1.245, -0.38];
+const EYE = DRIVER_EYES.sedan;
 
-export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, box, badge, mirrorFace, materials }) {
+export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, box, badge, mirrorGlass, aim, surfaces, materials }) {
   const { leather, soft, black, satin, chrome, gloss, fabric, headliner, stitch } = materials;
   const dashboard = part('dashboard');
   const pad = (parent, label, w, h, d, material, x, y, z, power = 0.35, segments) => mesh(parent, label, softBox(THREE, w, h, d, power, segments), material, x, y, z);
@@ -25,9 +26,8 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
   const dash = (x, s) => {
     const p = profile.getPoint(s);
     const edge = Math.abs(x) / 0.78;
-    // Ends curl toward the doors; a cowl rises over the gauges.
-    const cowl = 0.024 * Math.exp(-(((x + 0.36) / 0.22) ** 4)) * Math.exp(-(((s - 0.27) / 0.2) ** 2));
-    return [x, p.y + cowl - 0.012 * edge ** 4, p.z - 0.05 * edge ** 3];
+    // Ends curl toward the doors.
+    return [x, p.y - 0.012 * edge ** 4, p.z - 0.05 * edge ** 3];
   };
   const band = (from, to, left = -0.78, right = 0.78, lift = 0) => (u, v) => {
     const p = dash(lerp(left, right, u), lerp(from, to, v));
@@ -35,6 +35,15 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
     return p;
   };
   panel(dashboard, 'dashTop', band(0, 0.44), leather, 36, 16);
+  // The pad carries on under the windscreen down to the glass; without it the road shows
+  // through between the dashboard and the bonnet.
+  const toGlass = (u, v) => {
+    const p = dash(lerp(-0.78, 0.78, u), 0), q = surfaces.screen(1.005, lerp(1, -1, u) * surfaces.screenHalf);
+    return [lerp(p[0], q[0], v), lerp(p[1], q[1] - 0.004, v) - 0.008 * Math.sin(Math.PI * v), lerp(p[2], q[2] + 0.004, v)];
+  };
+  panel(dashboard, 'dashToGlass', toGlass, leather, 36, 6);
+  // Demister slot along the foot of the windscreen.
+  for (const [from, to] of [[0.12, 0.47], [0.53, 0.88]]) line(dashboard, 'demister', Array.from({ length: 9 }, (_, i) => { const p = toGlass(lerp(from, to, i / 8), 0.42); return [p[0], p[1] + 0.001, p[2]]; }), black, 0.0045);
   panel(dashboard, 'trimBand', band(0.44, 0.585), gloss, 30, 4);
   panel(dashboard, 'dashLower', band(0.585, 1), soft, 30, 10);
   const across = (s, lift, from = -0.77, to = 0.77) => Array.from({ length: 13 }, (_, i) => { const p = dash(lerp(from, to, i / 12), s); return [p[0], p[1], p[2] - lift]; });
@@ -42,7 +51,7 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
   line(dashboard, 'padSeam', across(0.36, 0.0012), stitch, 0.0011);
   line(dashboard, 'padSeam', across(0.375, 0.0012), stitch, 0.0011);
   // Slim air vents set into the band.
-  for (const [x, w] of [[-0.67, 0.13], [-0.125, 0.1], [0.215, 0.1], [0.66, 0.14]]) {
+  for (const [x, w] of [[-0.67, 0.13], [0.66, 0.14]]) {
     const [, y, z] = dash(x, 0.51);
     const vent = group('vent', dashboard);
     vent.position.set(x, y, z - 0.004);
@@ -63,6 +72,13 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
 
   /* ---------- Climate panel and console ---------- */
   const climate = group('climate', dashboard);
+  for (const x of [-0.03, 0.12]) {
+    // The middle pair sits under the screen.
+    box(climate, 'ventFrame', 0.135, 0.036, 0.016, satin, x - 0.045, 0.066, 0.004, 0.005);
+    box(climate, 'ventRecess', 0.126, 0.028, 0.012, black, x - 0.045, 0.066, -0.001, 0.003);
+    for (const slat of [-0.006, 0.006]) box(climate, 'ventSlat', 0.12, 0.0022, 0.012, soft, x - 0.045, 0.066 + slat, -0.006, 0.0006);
+    box(climate, 'ventTab', 0.01, 0.012, 0.008, satin, x - 0.045, 0.066, -0.013, 0.002);
+  }
   climate.position.set(0.045, 0.79, 0.446);
   climate.rotation.x = 0.1;
   box(climate, 'climatePanel', 0.32, 0.075, 0.026, gloss, 0, 0, 0, 0.009);
@@ -111,7 +127,13 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
     panel(dashboard, 'doorUpper', card(0.7, 0.955, -1.4, 0.88), leather, 14, 10);
     panel(dashboard, 'doorInsert', card(0.775, 0.875, -0.45, 0.42, 0.003), fabric, 10, 5);
     line(dashboard, 'doorTrim', [[side * 0.774, 0.915, 0.62], [side * 0.782, 0.893, 0.2], [side * 0.782, 0.888, -0.45]], satin, 0.0042);
-    line(dashboard, 'sillSeal', [[side * 0.784, 0.962, 0.86], [side * 0.788, 0.966, 0], [side * 0.788, 0.972, -1.3]], black, 0.009);
+    // Top of the door: closes the card against the glass, with the wiping seal on the far edge.
+    const sill = (u, v) => {
+      const z = lerp(-1.52, 1.0, u), glass = surfaces.greenhouse(z, 0.05, side);
+      return [lerp(side * 0.771, glass[0] - side * 0.004, v), lerp(0.953, glass[1] + 0.002, v) + 0.006 * Math.sin(Math.PI * v), z];
+    };
+    panel(dashboard, 'doorSill', sill, leather, 26, 5);
+    line(dashboard, 'sillSeal', Array.from({ length: 14 }, (_, i) => sill(lerp(0.01, 0.94, i / 13), 0.93)), black, 0.0045);
     pad(dashboard, 'doorArmrest', 0.085, 0.06, 0.52, leather, side * 0.755, 0.735, 0.02, 0.3);
     const switches = group('windowSwitches', dashboard);
     switches.position.set(side * 0.752, 0.768, 0.18);
@@ -124,23 +146,42 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
     mesh(dashboard, 'speaker', new THREE.CylinderGeometry(0.075, 0.075, 0.008, 32), black, side * 0.777, 0.52, 0.55).rotation.z = Math.PI / 2;
     mesh(dashboard, 'speakerRing', new THREE.TorusGeometry(0.076, 0.003, 6, 36), satin, side * 0.772, 0.52, 0.55).rotation.y = Math.PI / 2;
     // Tweeter in the mirror triangle.
-    mesh(dashboard, 'tweeter', new THREE.CylinderGeometry(0.02, 0.02, 0.006, 20), black, side * 0.745, 1.015, 0.72).rotation.z = Math.PI / 2;
+    const sail = surfaces.greenhouse(0.83, 0.42, side);
+    const tweeter = mesh(dashboard, 'tweeter', new THREE.CylinderGeometry(0.018, 0.02, 0.006, 24), black, sail[0] - side * 0.015, sail[1], sail[2]);
+    tweeter.rotation.z = Math.PI / 2 + side * 0.42;
   }
 
   /* ---------- Overhead ---------- */
-  box(dashboard, 'mirrorStem', 0.022, 0.09, 0.03, black, 0.0, 1.358, 0.36, 0.007);
-  mirrorFace(dashboard, 'centerMirror', 0.245, 0.07, [0.0, 1.296, 0.345], [0, -0.02, -1]);
-  pad(dashboard, 'mirrorSensor', 0.1, 0.05, 0.07, black, 0.0, 1.372, 0.4, 0.5);
-  for (const x of [-0.34, 0.34]) {
-    const visor = pad(dashboard, 'sunVisor', 0.36, 0.012, 0.13, headliner, x, 1.388, 0.13, 0.25);
-    visor.rotation.x = 0.17;
+  // The mirror hangs from the glass on a ball joint, just below the roof lining.
+  const mirror = group('centerMirror', dashboard);
+  mirror.position.set(0.0, 1.322, 0.3);
+  aim(mirror, [0.02, -0.022, -1]);
+  pad(mirror, 'mirrorShell', 0.262, 0.079, 0.036, black, 0, 0, -0.0195, 0.3, [40, 14]);
+  mirror.add(mirrorGlass({ side: 'center', width: 0.242, height: 0.06, power: 7 }));
+  box(mirror, 'dippingTab', 0.03, 0.008, 0.016, black, 0, -0.042, -0.018, 0.003);
+  line(dashboard, 'mirrorStem', [[0, 1.33, 0.322], [0, 1.346, 0.335], [0, 1.358, 0.338]], black, 0.0085);
+  // Camera housing of the driver assistance, tucked against the glass.
+  pad(dashboard, 'sensorHousing', 0.11, 0.022, 0.06, black, 0.0, 1.362, 0.338, 0.4).rotation.x = 0.5;
+  for (const x of [-0.37, 0.37]) {
+    const visor = pad(dashboard, 'sunVisor', 0.37, 0.015, 0.145, headliner, x, 1.382, 0.155, 0.22);
+    visor.rotation.x = 0.2;
+    line(dashboard, 'visorSeam', [[x - 0.17, 1.3875, 0.085], [x, 1.3885, 0.083], [x + 0.17, 1.3875, 0.085]], soft, 0.0009);
+    box(dashboard, 'visorClip', 0.022, 0.016, 0.02, headliner, x - Math.sign(x) * 0.2, 1.388, 0.215, 0.004);
   }
-  box(dashboard, 'mapLamp', 0.13, 0.014, 0.08, headliner, 0, 1.4, 0.1, 0.005);
+  box(dashboard, 'mapLamp', 0.17, 0.014, 0.1, headliner, 0, 1.398, 0.1, 0.005);
+  for (const x of [-0.045, 0.045]) box(dashboard, 'mapLampLens', 0.05, 0.004, 0.035, satin, x, 1.3905, 0.105, 0.002);
+  for (const [x, z] of [[1, 0.0], [1, -0.85], [-1, -0.85]]) {
+    // Grab handles over the doors, except the driver's.
+    const at = (dz) => { const p = surfaces.greenhouse(z + dz, 1.1, x); return [p[0] - x * 0.05, p[1] - 0.042, p[2]]; };
+    const ends = [-0.105, 0.105].map((dz) => { const p = surfaces.greenhouse(z + dz, 1.1, x); return [p[0] - x * 0.012, p[1] - 0.018, p[2]]; });
+    line(dashboard, 'grabHandle', [ends[0], at(-0.085), at(0), at(0.085), ends[1]], headliner, 0.0095);
+  }
 
   /* ---------- Steering wheel: rim in the XY plane, turned about its own Z ---------- */
   const wheel = part('steeringWheel');
-  wheel.position.set(-0.36, 0.971, 0.16);
-  wheel.rotation.x = -0.22;
+  wheel.position.set(-0.36, 0.968, 0.185);
+  // Square to the column, so the top of the rim is the part farthest from the driver.
+  wheel.rotation.x = 0.38;
   mesh(wheel, 'leatherRim', new THREE.TorusGeometry(0.178, 0.0155, 14, 72), leather);
   // Thumb rests at ten and two.
   for (const a of [0.42, Math.PI - 0.42]) mesh(wheel, 'gripSwell', softBox(THREE, 0.042, 0.105, 0.043, 0.75, [14, 12]), leather, Math.cos(a) * 0.176, Math.sin(a) * 0.176, 0).rotation.z = a;
@@ -154,15 +195,15 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
     mesh(wheel, 'controlPad', new THREE.CylinderGeometry(0.0145, 0.0145, 0.006, 24), gloss, side * 0.096, -0.012, -0.0085).rotation.x = Math.PI / 2;
     mesh(wheel, 'controlPadRing', new THREE.TorusGeometry(0.0148, 0.0011, 6, 24), satin, side * 0.096, -0.012, -0.0115);
     for (const y of [-0.021, -0.004]) box(wheel, 'controlKey', 0.021, 0.012, 0.007, satin, side * 0.126, y, -0.0085, 0.0025);
-    box(wheel, 'shiftPaddle', 0.055, 0.062, 0.006, black, side * 0.125, 0.036, 0.038, 0.003);
   }
   for (const side of [-1, 1]) line(wheel, 'lowerSpoke', [[side * 0.022, -0.05, 0.004], [side * 0.026, -0.11, 0.004], [side * 0.036, -0.168, 0.002]], satin, 0.0062);
   badge(wheel, 0, -0.012, -0.0295, 0.0145);
-  pad(dashboard, 'columnShroud', 0.13, 0.12, 0.2, black, -0.36, 0.955, 0.3, 0.45);
+  // Low enough to leave the gauges in view through the upper half of the wheel.
+  pad(dashboard, 'columnShroud', 0.125, 0.085, 0.24, black, -0.36, 0.905, 0.31, 0.45).rotation.x = 0.3;
   for (const side of [-1, 1]) {
-    const stalk = mesh(dashboard, 'columnStalk', new THREE.CylinderGeometry(0.0085, 0.0065, 0.15, 12), black, -0.36 + side * 0.13, 0.985, 0.245);
+    const stalk = mesh(dashboard, 'columnStalk', new THREE.CylinderGeometry(0.0085, 0.0065, 0.15, 12), black, -0.36 + side * 0.125, 0.925, 0.262);
     stalk.rotation.z = Math.PI / 2 + side * 0.12;
-    box(dashboard, 'stalkMark', 0.022, 0.003, 0.003, stitch, -0.36 + side * 0.185, 0.989 + 0.006, 0.236, 0.001);
+    box(dashboard, 'stalkMark', 0.022, 0.003, 0.003, stitch, -0.36 + side * 0.18, 0.931 + 0.009, 0.256, 0.001);
   }
 
   /* ---------- Seats ---------- */
@@ -196,8 +237,14 @@ export function buildCorollaInterior(THREE, { parts, part, group, mesh, line, bo
   }
   box(cabin, 'parcelShelf', 1.36, 0.03, 0.4, soft, 0, 0.965, -1.45);
   for (const side of [-1, 1]) {
-    // Belts hang from the centre pillars.
-    line(cabin, 'seatBelt', [[side * 0.655, 1.27, -0.36], [side * 0.735, 0.95, -0.37], [side * 0.745, 0.5, -0.36]], black, 0.012);
-    box(cabin, 'beltAnchor', 0.02, 0.05, 0.03, black, side * 0.65, 1.275, -0.36, 0.006);
+    // Belts come off an adjustable guide high on the centre pillar.
+    const guide = surfaces.greenhouse(-0.35, 0.86, side), foot = surfaces.greenhouse(-0.35, 0.03, side);
+    const strap = [[guide[0] - side * 0.036, guide[1] - 0.012], [lerp(guide[0], foot[0], 0.55) - side * 0.04, lerp(guide[1], foot[1], 0.55)], [side * 0.752, 0.93], [side * 0.748, 0.5]];
+    panel(cabin, 'seatBelt', (u, v) => {
+      const at = v * 3, i = Math.min(2, Math.floor(at)), k = at - i;
+      return [lerp(strap[i][0], strap[i + 1][0], k), lerp(strap[i][1], strap[i + 1][1], k), -0.35 + (u - 0.5) * 0.046];
+    }, materials.webbing, 2, 12);
+    box(cabin, 'beltGuide', 0.016, 0.022, 0.058, black, guide[0] - side * 0.033, guide[1], -0.35, 0.008);
+    line(cabin, 'guideTrack', [[guide[0] - side * 0.022, guide[1] + 0.03, -0.35], [lerp(guide[0], foot[0], 0.3) - side * 0.024, lerp(guide[1], foot[1], 0.3), -0.35]], black, 0.006);
   }
 }

@@ -61,6 +61,8 @@ export function mergeStaticMeshes(THREE, mergeGeometries, root, boundaries) {
       const material = meshes[0].material;
       const needsUv = TEXTURE_SLOTS.some((slot) => material[slot]);
       const required = needsUv ? ['position', 'normal', 'uv'] : ['position', 'normal'];
+      // Baked daylight of the cabin materials, see cabin-light.js.
+      if (material.userData.cabin) required.push('cabinLight');
       const members = [], geometries = [];
       for (const mesh of meshes) {
         relative.multiplyMatrices(inverse, mesh.matrixWorld);

@@ -3,8 +3,11 @@
 import { createLampGlow } from './lamp-glow.js';
 import { buildRider } from './rider.js';
 import { softBox, turned } from './soft-shapes.js';
+import { DRIVER_EYES, aimMirror } from './mirrors.js';
+// Handlebar of the riding view; its mirrors are the ones that are worked out.
+const BIKE_BAR = { y: 1.17, z: 0.52 };
 
-export function buildCB400(THREE, car, chrome, Reflector) {
+export function buildCB400(THREE, car, chrome, mirrors) {
   const mirrorSurfaces=[];
   const material = (color, roughness = 0.5, metalness = 0.1) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const red = new THREE.MeshPhysicalMaterial({ color: 0xa70820, roughness: 0.22, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.13 });
@@ -205,21 +208,16 @@ export function buildCB400(THREE, car, chrome, Reflector) {
       // Short riser from the switch housing, then a long outward diagonal stalk.
       rod(g,`mirrorBoot${side}`,[side*.235,.02,-.025],[side*.245,.075,-.02],.012,black);
       tube(g,`mirrorStem${side}`,[[side*.245,.07,-.02],[side*.26,.115,.008],[side*.34,.165,.04],[side*.425,.22,.075]],.0055,polished);
-      ellipsoid(g,`roundMirror${side}`,.059,.059,.012,black,side*.465,.245,.085);
-      const geo=new THREE.CircleGeometry(1,40);
-      const mirrorSurface=named(Reflector?new Reflector(geo,{color:0xb6b6b6,textureWidth:256,textureHeight:256,multisample:0,clipBias:.001}):new THREE.Mesh(geo,material(0xa7bbc8,.08,.8)),`mirrorGlass${side}`);
-      mirrorSurface.position.set(side*.465,.245,.071);mirrorSurface.scale.set(.055,.055,1);mirrorSurface.rotation.set(0,Math.PI,0);g.add(mirrorSurface);mirrorSurfaces.push(mirrorSurface);
-      const bezel=mesh(g,`mirrorBezel${side}`,new THREE.RingGeometry(1,1.07,40),polished,side*.465,.245,.07);
-      bezel.scale.copy(mirrorSurface.scale);bezel.rotation.copy(mirrorSurface.rotation);
-      if(Reflector){const reflect=mirrorSurface.onBeforeRender;mirrorSurface.onBeforeRender=function(renderer,scene,camera){
-        if(camera.userData.skipCarMirrors)return;
-        const now=performance.now(),interval=camera.userData.carMirrorInterval||0;
-        if(interval&&now-(this.userData.reflectedAt||0)<interval)return;
-        this.userData.reflectedAt=now;
-        const visible=mirrorSurfaces.map(m=>m.visible),viewport=renderer.getViewport(new THREE.Vector4()),scissor=renderer.getScissor(new THREE.Vector4()),test=renderer.getScissorTest();
-        mirrorSurfaces.forEach(m=>{if(m!==mirrorSurface)m.visible=false;});renderer.setScissorTest(false);
-        try{reflect.call(this,renderer,scene,camera);}finally{mirrorSurfaces.forEach((m,i)=>m.visible=visible[i]);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(test);}
-      };}
+      // Head of the mirror, turned as a whole so the rider sees the road behind in it.
+      const head=group(g,`mirrorHead${side}`);head.position.set(side*.465,.245,.08);
+      const bar=[0,BIKE_BAR.y,BIKE_BAR.z];
+      aimMirror(THREE,head,DRIVER_EYES.motorcycle.map((value,i)=>value-bar[i]),[side*.2,-.05,-1]);
+      ellipsoid(head,`roundMirror${side}`,.059,.059,.012,black,0,0,-.014);
+      const mirrorSurface=mirrors
+        ?mirrors.glass({vehicle:'motorcycle',side:side>0?'left':'right',width:.11,height:.11,power:2,radius:1.2,measured:parent===bikeCockpitRoot})
+        :named(new THREE.Mesh(new THREE.CircleGeometry(.055,40),material(0xa7bbc8,.08,.8)),`mirrorGlass${side}`);
+      head.add(mirrorSurface);mirrorSurfaces.push(mirrorSurface);
+      mesh(head,`mirrorBezel${side}`,new THREE.RingGeometry(.055,.059,40),polished,0,0,.0005);
     }
     // Continuous mechanical connection: fork crowns -> upper yoke -> risers -> bar.
     box(g,'upperTripleClamp',.25,.028,.105,black,0,-.10,.055);
@@ -270,7 +268,7 @@ export function buildCB400(THREE, car, chrome, Reflector) {
   for(const child of motorcycleRoot.children.filter(o=>/^(whitePinstripe|blackSweep|silverPanel)/.test(o.name))){
     const decal=named(child.clone(),`cockpit${child.name}`);decal.position.add(new THREE.Vector3(0,.16,.08));bikeCockpitRoot.add(decal);
   }
-  const bikeCockpitBar=makeBar(bikeCockpitRoot,'bikeCockpitBar',1.17,.52);
+  const bikeCockpitBar=makeBar(bikeCockpitRoot,'bikeCockpitBar',BIKE_BAR.y,BIKE_BAR.z);
   mountedMeters(bikeCockpitBar,'cockpit');
   let old='';
   function updateBikeCockpit(ms,rpmRatio) {

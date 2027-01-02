@@ -129,7 +129,7 @@ const PILLAR = 1.25; // width of the painted rail between side window and screen
 const windowRear = (up) => -1.27 + 0.36 * up;
 
 export function buildCorollaBody(THREE, { part, mesh, line, box, badge, materials }) {
-  const { paint, black, chrome, satin, lens, led, red, glass, soft, gloss } = materials;
+  const { paint, black, chrome, satin, lens, led, red, glass, soft, gloss, innerTrim } = materials;
 
   // Turns a patch of a surface function into a mesh. `offset` lifts it off the panel.
   function patch(parent, label, surface, material, { u = [0, 1], v = [0, 1], nu = 12, nv = 8, offset = 0, uv = false } = {}) {
@@ -237,9 +237,12 @@ export function buildCorollaBody(THREE, { part, mesh, line, box, badge, material
     patch(rail, 'roofRail', house, paint, { u: [-1.64, 1.02], v: [1, PILLAR], nu: 60, nv: 5 });
     patch(quarter, 'quarterPanel', inset(-1.64, windowRear), paint, { nu: 12, nv: 8 });
     // The same panels seen from the seats.
-    patch(rail, 'pillarLining', house, soft, { u: [-1.6, 0.98], v: [0.96, PILLAR + 0.02], nu: 40, nv: 4, offset: -0.018 });
+    patch(rail, 'pillarLining', house, soft, { u: [-1.6, 1.03], v: [0.9, PILLAR + 0.055], nu: 40, nv: 6, offset: -0.018 });
     patch(quarter, 'quarterLining', inset(-1.6, (up) => windowRear(up) + 0.01), soft, { nu: 8, nv: 4, offset: -0.018 });
-    patch(cabin, 'bPillarLining', inset(-0.43, -0.27), soft, { nu: 1, nv: 4, offset: -0.02 });
+    patch(cabin, 'bPillarLining', inset(-0.43, -0.27), soft, { nu: 4, nv: 10, offset: -0.02 });
+    // Backs the foot of the pillar, where the linings meet at an angle.
+    patch(cabin, 'pillarFoot', house, innerTrim, { u: [0.6, 1.02], v: [1, PILLAR], nu: 14, nv: 4, offset: -0.003 });
+    patch(cabin, 'mirrorSailLining', inset(0.685, 1.02), innerTrim, { nu: 8, nv: 6, offset: -0.01 });
     // Closes the step between the door's top edge and the glass.
     patch(shoulderShell, 'beltLedge', (z, b) => { const p = side(z, 1), q = greenhouse(z, 0); return [sign * lerp(p[0], q[0], b), lerp(p[1], q[1], b), lerp(p[2], q[2], b)]; }, black, { u: [-1.62, 1.0], nu: 24, nv: 1 });
     seam(part(`roofRail${suffix}`), 'roofSeam', house, Array.from({ length: 14 }, (_, i) => [lerp(-0.78, 0.2, i / 13), PILLAR]), black, 0.0035);
@@ -249,7 +252,7 @@ export function buildCorollaBody(THREE, { part, mesh, line, box, badge, material
   const full = (z, across) => greenhouse(z, across < 0 ? 2 + across : 2 - across, across < 0 ? 1 : -1);
   const width = [-(2 - PILLAR), 2 - PILLAR];
   patch(roofPanel, 'roof', full, paint, { u: [-0.82, 0.24], v: width, nu: 22, nv: 24 });
-  patch(roofPanel, 'headliner', full, soft, { u: [-0.86, 0.26], v: width, nu: 10, nv: 10, offset: -0.03 });
+  patch(roofPanel, 'headliner', full, soft, { u: [-0.86, 0.26], v: width, nu: 22, nv: 22, offset: -0.022 });
   patch(part('windshield'), 'glass', full, glass, { u: [0.245, 1.015], v: width, nu: 18, nv: 20 });
   patch(part('rearWindow'), 'glass', full, glass, { u: [-1.63, -0.825], v: width, nu: 14, nv: 20 });
   // Ceramic borders hide the glued edges of both screens.
@@ -401,6 +404,7 @@ export function buildCorollaBody(THREE, { part, mesh, line, box, badge, material
     rearSignal: (sign) => lampFace(rear, sign, [0.62, 0.9], [0.808, 0.832]),
     brake: (sign) => lampFace(rear, sign, [0.3, 0.9], [0.852, 0.872]),
     reverse: (sign) => lampFace(rear, sign, [0.32, 0.5], [0.77, 0.8]),
-    mirrorMount: (sign) => greenhouse(0.8, 0.1, sign),
+    // For the cabin, which has to meet the glass from the inside.
+    greenhouse, screen: full, screenHalf: 2 - PILLAR,
   };
 }

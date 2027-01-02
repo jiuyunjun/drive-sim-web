@@ -16,7 +16,7 @@ import { buildCorolla } from './corolla-model.js';
 const PREVIEW_OVERRIDES = {};
 /* PREVIEW_OVERRIDES_END */
 
-export function buildCar(THREE, sedanBuilder = buildCorolla, Reflector, bikeBuilder = buildCB400) {
+export function buildCar(THREE, sedanBuilder = buildCorolla, mirrors, bikeBuilder = buildCB400) {
   const car = new THREE.Group();
 
   /* ══════════════════════════════════════
@@ -26,8 +26,8 @@ export function buildCar(THREE, sedanBuilder = buildCorolla, Reflector, bikeBuil
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8dee3, metalness: 0.92, roughness: 0.16 });
   const trimBlackMat = new THREE.MeshStandardMaterial({ color: 0x14181d, metalness: 0.38, roughness: 0.58 });
 
-  const sedanParts = sedanBuilder(THREE, car, bodyMat, chromeMat, trimBlackMat, Reflector);
-  const bikeParts = bikeBuilder(THREE, car, chromeMat, Reflector);
+  const sedanParts = sedanBuilder(THREE, car, bodyMat, chromeMat, trimBlackMat, mirrors);
+  const bikeParts = bikeBuilder(THREE, car, chromeMat, mirrors);
 
   /* 自动命名（供预览页面部件列表使用） */
   car.traverse((child) => {
